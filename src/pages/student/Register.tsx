@@ -44,7 +44,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
       <header className="mb-6">
         <h1 className="text-2xl font-bold">Register</h1>
         <p className="mt-1 text-base text-muted-foreground">
-          Do this once. After this, the app opens straight to the scanner.
+          Do this once. After this, the app opens straight to your Time In and Time Out screen.
         </p>
       </header>
 

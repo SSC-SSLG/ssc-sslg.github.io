@@ -93,7 +93,7 @@ export default function Home({
           {initials(profile.fullName)}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-lg font-bold leading-tight">
+          <p className="break-words text-lg font-bold leading-tight">
             {profile.fullName}
           </p>
         </div>
@@ -171,7 +171,7 @@ export default function Home({
 
       {/* Actions */}
       <section className="mt-8 flex flex-1 flex-col gap-4">
-        <h1 className="text-2xl font-bold">What would you like to do?</h1>
+        {!done && <h1 className="text-2xl font-bold">What would you like to do?</h1>}
 
         {canTimeIn && (
           <button
