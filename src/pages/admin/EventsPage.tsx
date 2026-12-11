@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, QrCode, Trash2 } from 'lucide-react'
+import { Loader2, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -149,6 +149,12 @@ export default function EventsPage() {
                   className={buttonVariants({ size: 'sm', variant: 'secondary' })}
                 >
                   <QrCode /> Time Out QR
+                </Link>
+                <Link
+                  to={`/admin/scan/${encodeURIComponent(ev.eventId)}`}
+                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                >
+                  <ScanLine /> Scan students
                 </Link>
                 <Button
                   variant="ghost"

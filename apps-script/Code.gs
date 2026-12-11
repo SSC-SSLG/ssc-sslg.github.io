@@ -117,6 +117,7 @@ var PUBLIC_ACTIONS = {
   timeIn: actionTimeIn_,
   timeOut: actionTimeOut_,
   getStatus: actionGetStatus_,
+  getMyQr: actionGetMyQr_,
   adminLogin: actionAdminLogin_
 };
 
@@ -129,6 +130,7 @@ var ADMIN_ACTIONS = {
   getQrToken: actionGetQrToken_,
   getSheetUrl: actionGetSheetUrl_,
   getStudents: actionGetStudents_,
+  staffScan: actionStaffScan_,
   deleteStudent: actionDeleteStudent_
 };
 
@@ -275,7 +277,11 @@ function verifyScan_(req, kind) {
 }
 
 function actionTimeIn_(req) {
-  var s = verifyScan_(req, 'in');
+  return timeIn_(verifyScan_(req, 'in'));
+}
+
+/** Records a time-in. s: the checked event, student and time (see verifyScan_). */
+function timeIn_(s) {
   var event = s.event, student = s.student, studentId = s.studentId, deviceId = s.deviceId, now = s.now;
 
   // Current Manila time is within the time-in window.
@@ -297,7 +303,8 @@ function actionTimeIn_(req) {
       var row = rows[i];
       if (String(row[4]) !== event.eventId) continue;
       if (String(row[5]) === studentId) { existing = row; break; }
-      if (String(row[6]) === deviceId) deviceUsedByOther = true;
+      // Staff scans of a student whose phone was reset carry no device ID: nothing to compare.
+      if (deviceId && String(row[6]) === deviceId) deviceUsedByOther = true;
     }
 
     // Already timed in: report the original time.
@@ -324,7 +331,11 @@ function actionTimeIn_(req) {
 
 /** Time-out: any time after the student's time-in, on the event day, while the event is active. */
 function actionTimeOut_(req) {
-  var s = verifyScan_(req, 'out');
+  return timeOut_(verifyScan_(req, 'out'));
+}
+
+/** Records a time-out. s: the checked event, student and time (see verifyScan_). */
+function timeOut_(s) {
   var event = s.event, student = s.student, studentId = s.studentId, now = s.now;
 
   if (s.today < event.date) throw new AppError('NOT_OPEN', 'This event has not started yet.');
@@ -607,6 +618,73 @@ function actionDeleteStudent_(req) {
     throw new AppError('STUDENT_NOT_FOUND', 'That student was already deleted.');
   });
   return actionGetStudents_();
+}
+
+// ---------- Staff scanning (backup lane for students whose camera fails) ----------
+
+/** The student's own rotating QR, shown to staff. Only for the phone they registered with. */
+function actionGetMyQr_(req) {
+  var studentId = requireId_(req.studentId, 'Student ID');
+  var deviceId = requireId_(req.deviceId, 'Device ID');
+  var student = findStudent_(studentId);
+  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
+  if (student.deviceId !== deviceId) {
+    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
+  }
+  var nowSeconds = Math.floor(Date.now() / 1000);
+  var period = Math.floor(nowSeconds / PERIOD_SECONDS);
+  return {
+    qr: buildStudentQr_(studentId, period),
+    secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
+    periodSeconds: PERIOD_SECONDS
+  };
+}
+
+/** Staff scanned a student's QR: time them in or out of the event, with the same rules as a self-scan. */
+function actionStaffScan_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var kind = requireKind_(req.kind);
+  var qr = requireString_(req.studentQr, 'QR code', LIMITS.qr);
+
+  var parsed = parseStudentQr_(qr);
+  if (!parsed || !safeEqual_(parsed.signature, signStudent_(parsed.studentId, parsed.period))) {
+    throw new AppError('QR_INVALID', "That's not a student QR code.");
+  }
+  var nowPeriod = currentPeriod_();
+  if (parsed.period !== nowPeriod && parsed.period !== nowPeriod - 1) {
+    throw new AppError('QR_EXPIRED', 'Student QR expired. Ask them to show the code again (it changes every 30 seconds).');
+  }
+
+  var event = findEvent_(eventId);
+  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+  if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
+
+  var student = findStudent_(parsed.studentId);
+  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'Student not found. They need to register again.');
+
+  var now = new Date();
+  var s = {
+    event: event, student: student, studentId: parsed.studentId, deviceId: student.deviceId, now: now,
+    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm')
+  };
+  var result = kind === 'out' ? timeOut_(s) : timeIn_(s);
+  result.yearLevel = yearLevel_(student.grade);
+  result.section = student.section;
+  return result;
+}
+
+// "S." keeps these payloads apart from event QR payloads (event IDs never contain a dot).
+function signStudent_(studentId, period) {
+  return sign_('S.' + studentId, period, 'in');
+}
+
+function buildStudentQr_(studentId, period) {
+  return 'STU|' + studentId + '|' + period + '|' + signStudent_(studentId, period);
+}
+
+function parseStudentQr_(qr) {
+  var m = /^STU\|([A-Za-z0-9-]{8,64})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
+  return m ? { studentId: m[1], period: Number(m[2]), signature: m[3] } : null;
 }
 
 // ============================================================================

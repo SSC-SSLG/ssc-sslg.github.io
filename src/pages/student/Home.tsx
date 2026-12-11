@@ -31,10 +31,13 @@ function initials(fullName: string): string {
 export default function Home({
   profile,
   onScan,
+  onShowQr,
   onReset,
 }: {
   profile: StudentProfile;
   onScan: (mode: ScanMode) => void;
+  /** Backup lane: show the student's own QR for staff to scan. */
+  onShowQr: () => void;
   /** The organizer removed this student: go back to the Register form. */
   onReset: () => void;
 }) {
@@ -236,6 +239,12 @@ export default function Home({
               ? "Scan the Time Out QR code shown by your organizer."
               : "Time Out appears here after you time in."}
         </p>
+
+        {(canTimeIn || canTimeOut) && (
+          <Button variant="outline" className="mt-auto h-auto whitespace-normal py-3" onClick={onShowQr}>
+            <QrCode /> Camera not working? Show my QR to staff
+          </Button>
+        )}
       </section>
     </main>
   );

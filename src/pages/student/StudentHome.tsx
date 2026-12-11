@@ -3,6 +3,7 @@ import { Loader2, TriangleAlert } from "lucide-react";
 import { isInAppBrowser, isIOS, isPrivateTab } from "@/lib/browser";
 import Register from "./Register";
 import Home from "./Home";
+import MyQr from "./MyQr";
 import type { ScanMode } from "@/lib/api";
 import {
   clearProfile,
@@ -19,6 +20,7 @@ export default function StudentHome() {
     getProfile(),
   );
   const [mode, setMode] = useState<ScanMode | null>(null);
+  const [showQr, setShowQr] = useState(false);
   const [privateTab, setPrivateTab] = useState(false);
 
   useEffect(() => {
@@ -72,6 +74,8 @@ export default function StudentHome() {
     );
   }
 
+  if (showQr) return <MyQr profile={profile} onDone={() => setShowQr(false)} />;
+
   if (!mode) {
     // Home re-checks today's attendance every time it is shown (e.g. after a scan).
     return (
@@ -84,6 +88,7 @@ export default function StudentHome() {
             void import("./Scanner"); // start loading the camera code right away
             setMode(m);
           }}
+          onShowQr={() => setShowQr(true)}
         />
       </>
     );

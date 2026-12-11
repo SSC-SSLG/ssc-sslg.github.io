@@ -98,6 +98,12 @@ export type StudentListItem = {
   hasPhone: boolean
 }
 
+/** A student's own rotating QR (backup lane: staff scan it). */
+export type MyQr = { qr: string; secondsLeft: number; periodSeconds: number }
+
+/** Staff scan result: the usual scan result plus who was scanned. */
+export type StaffScanResult = ScanResult & { yearLevel: string; section: string }
+
 export type LoginResult = { token: string; expiresAt: number }
 
 // ---------- Errors ----------
@@ -226,6 +232,7 @@ export const api = {
     request<ScanResult>('timeOut', p, { timeoutMs: 30_000 }),
 
   getStatus: (p: { studentId: string; deviceId: string }) => request<StudentStatus>('getStatus', p),
+  getMyQr: (p: { studentId: string; deviceId: string }) => request<MyQr>('getMyQr', p),
 
   // ---------- Admin actions ----------
 
@@ -233,6 +240,8 @@ export const api = {
   adminLogout: () => request<null>('adminLogout', {}, { admin: true }),
   getEvents: () => request<EventItem[]>('getEvents', {}, { admin: true }),
   getStudents: () => request<StudentListItem[]>('getStudents', {}, { admin: true }),
+  staffScan: (p: { eventId: string; kind: ScanMode; studentQr: string }) =>
+    request<StaffScanResult>('staffScan', p, { admin: true }),
   deleteStudent: (studentId: string) => request<StudentListItem[]>('deleteStudent', { studentId }, { admin: true }),
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>
