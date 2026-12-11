@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  CalendarClock,
   CheckCircle2,
   Clock,
   Loader2,
@@ -217,7 +218,7 @@ export default function Home({
 
       {/* Actions */}
       <section className="mt-8 flex flex-1 flex-col gap-4">
-        {!done && (
+        {records !== null && !done && (
           <h1 className="text-2xl font-bold">What would you like to do?</h1>
         )}
 
@@ -267,18 +268,40 @@ export default function Home({
           </button>
         )}
 
-        <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
-          <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
-          {waitingForTimeOut && !canTimeIn
-            ? "You're timed in. Time Out isn't open yet. Please wait until it's time to time out."
-            : done
-              ? timedOut
-                ? "You've timed out. Time In will appear here if another event opens."
-                : "No event is open right now. Time In will appear here when one opens."
-              : canTimeOut
-                ? "Scan the Time Out QR code shown by your organizer."
-                : "Time Out appears here after you time in."}
-        </p>
+        {/* Nothing to tap: the status message is the main content, so it's big. */}
+        {(done || (waitingForTimeOut && !canTimeIn)) && (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border bg-card px-6 py-8 text-center">
+            {waitingForTimeOut ? (
+              <Clock className="h-12 w-12 text-green-600" aria-hidden />
+            ) : timedOut ? (
+              <CheckCircle2 className="h-12 w-12 text-slate-500" aria-hidden />
+            ) : (
+              <CalendarClock className="h-12 w-12 text-slate-500" aria-hidden />
+            )}
+            <p className="text-xl font-bold">
+              {waitingForTimeOut
+                ? "You're timed in."
+                : timedOut
+                  ? "You've timed out."
+                  : "No event is open right now."}
+            </p>
+            <p className="text-base text-muted-foreground">
+              {waitingForTimeOut
+                ? "Time Out isn't open yet. Please wait until it's time to time out."
+                : timedOut
+                  ? "Time In will appear here if another event opens."
+                  : "Time In will appear here when one opens."}
+            </p>
+          </div>
+        )}
+
+        {(canTimeIn || canTimeOut) && (
+          <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
+            <QrCode className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            Scan the {canTimeOut ? "Time Out" : "Time In"} QR code shown by
+            your organizer.
+          </p>
+        )}
 
         {(canTimeIn || canTimeOut) && (
           <Button
@@ -297,6 +320,7 @@ export default function Home({
             role="dialog"
             aria-modal="true"
             aria-labelledby="req-title"
+            onKeyDown={(e) => e.key === "Escape" && setShowRequirements(false)}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
           >
             <div className="flex items-center gap-3">
