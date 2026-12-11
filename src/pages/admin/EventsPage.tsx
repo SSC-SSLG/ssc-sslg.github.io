@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, QrCode } from 'lucide-react'
+import { Loader2, Plus, QrCode, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +20,7 @@ export default function EventsPage() {
   const [creating, setCreating] = useState(false)
   const [formError, setFormError] = useState('')
   const [toggling, setToggling] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
 
   useEffect(() => {
     api
@@ -43,6 +44,26 @@ export default function EventsPage() {
       setFormError(errorMessage(err))
     } finally {
       setCreating(false)
+    }
+  }
+
+  const remove = async (ev: EventItem) => {
+    if (
+      deleting ||
+      !window.confirm(
+        `Delete "${ev.name}"?\n\nIts QR codes stop working. Attendance already recorded stays in the Google Sheet.`,
+      )
+    )
+      return
+    setDeleting(ev.eventId)
+    setListError('')
+    try {
+      await api.deleteEvent(ev.eventId)
+      setEvents((prev) => prev?.filter((x) => x.eventId !== ev.eventId) ?? null)
+    } catch (err) {
+      setListError(errorMessage(err))
+    } finally {
+      setDeleting(null)
     }
   }
 
@@ -129,6 +150,15 @@ export default function EventsPage() {
                 >
                   <QrCode /> Time Out QR
                 </Link>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Delete ${ev.name}`}
+                  disabled={!!deleting}
+                  onClick={() => void remove(ev)}
+                >
+                  {deleting === ev.eventId ? <Loader2 className="animate-spin" /> : <Trash2 className="text-destructive" />}
+                </Button>
               </div>
             </div>
           ))}

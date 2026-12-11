@@ -121,6 +121,7 @@ var ADMIN_ACTIONS = {
   getEvents: actionGetEvents_,
   createEvent: actionCreateEvent_,
   setEventActive: actionSetEventActive_,
+  deleteEvent: actionDeleteEvent_,
   getQrToken: actionGetQrToken_,
   getSheetUrl: actionGetSheetUrl_,
   getStudents: actionGetStudents_,
@@ -496,6 +497,21 @@ function actionSetEventActive_(req) {
   if (!found) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
   CacheService.getScriptCache().remove(CACHE_KEYS.events);
   return findEvent_(eventId);
+}
+
+/** Deletes the event's row. Its attendance rows stay in the Attendance sheet. */
+function actionDeleteEvent_(req) {
+  var eventId = requireEventId_(req.eventId);
+  withLock_(function () {
+    var sheet = getSheet_('events');
+    var rows = readRows_(sheet, 1);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === eventId) { sheet.deleteRow(i + 2); return; }
+    }
+    throw new AppError('EVENT_NOT_FOUND', 'That event was already deleted.');
+  });
+  CacheService.getScriptCache().remove(CACHE_KEYS.events);
+  return null;
 }
 
 function actionGetQrToken_(req) {

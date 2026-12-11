@@ -226,6 +226,7 @@ export const api = {
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>
     request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
+  deleteEvent: (eventId: string) => request<null>('deleteEvent', { eventId }, { admin: true }),
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
   getSheetUrl: () => request<string>('getSheetUrl', {}, { admin: true }),
