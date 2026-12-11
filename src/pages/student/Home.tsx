@@ -1,14 +1,28 @@
-import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Clock, Loader2, LogIn, LogOut, QrCode, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { api, ApiError, errorMessage, type ScanMode, type StatusRecord } from '@/lib/api'
-import { getDeviceId, type StudentProfile } from '@/lib/storage'
+import { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  LogIn,
+  LogOut,
+  QrCode,
+  RefreshCw,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  api,
+  ApiError,
+  errorMessage,
+  type ScanMode,
+  type StatusRecord,
+} from "@/lib/api";
+import { getDeviceId, type StudentProfile } from "@/lib/storage";
 
 function initials(fullName: string): string {
   // fullName is "DELA CRUZ, Juan D." -> "JD"
-  const [last = '', rest = ''] = fullName.split(',')
-  const first = rest.trim()[0] ?? ''
-  return (first + (last.trim()[0] ?? '')).toUpperCase()
+  const [last = "", rest = ""] = fullName.split(",");
+  const first = rest.trim()[0] ?? "";
+  return (first + (last.trim()[0] ?? "")).toUpperCase();
 }
 
 export default function Home({
@@ -16,33 +30,39 @@ export default function Home({
   onScan,
   onReset,
 }: {
-  profile: StudentProfile
-  onScan: (mode: ScanMode) => void
+  profile: StudentProfile;
+  onScan: (mode: ScanMode) => void;
   /** The organizer removed this student: go back to the Register form. */
-  onReset: () => void
+  onReset: () => void;
 }) {
-  const [records, setRecords] = useState<StatusRecord[] | null>(null)
-  const [error, setError] = useState('')
-  const [notFound, setNotFound] = useState(false)
+  const [records, setRecords] = useState<StatusRecord[] | null>(null);
+  const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
 
   const load = useCallback(async () => {
-    setError('')
-    setRecords(null)
+    setError("");
+    setRecords(null);
     try {
-      const s = await api.getStatus({ studentId: profile.studentId, deviceId: getDeviceId() })
-      setRecords(s.records)
+      const s = await api.getStatus({
+        studentId: profile.studentId,
+        deviceId: getDeviceId(),
+      });
+      setRecords(s.records);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'STUDENT_NOT_FOUND') setNotFound(true)
-      setError(errorMessage(err))
+      if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
+        setNotFound(true);
+      setError(errorMessage(err));
     }
-  }, [profile.studentId])
+  }, [profile.studentId]);
 
   useEffect(() => {
-    void load()
-  }, [load])
+    void load();
+  }, [load]);
 
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
-  const canTimeOut = !!records?.some((r) => r.active && !r.timeOut)
+  const canTimeOut = !!records?.some((r) => r.active && !r.timeOut);
+  // Time In is hidden while timed in, and until the status has loaded so the button doesn't flicker.
+  const canTimeIn = !canTimeOut && (records !== null || !!error);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -55,34 +75,58 @@ export default function Home({
           {initials(profile.fullName)}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-lg font-bold leading-tight">{profile.fullName}</p>
-          <p className="truncate text-sm text-muted-foreground">Adviser: {profile.adviser}</p>
+          <p className="truncate text-lg font-bold leading-tight">
+            {profile.fullName}
+          </p>
+          <p className="truncate text-sm text-muted-foreground">
+            Adviser: {profile.adviser}
+          </p>
         </div>
       </section>
 
       {/* Today's attendance */}
-      <section className="mt-4 rounded-xl bg-slate-50 px-4 py-3" aria-live="polite">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Today</p>
+      <section
+        className="mt-4 rounded-xl bg-slate-50 px-4 py-3"
+        aria-live="polite"
+      >
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Today
+        </p>
         {records === null && !error && (
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Checking your attendance…
+            <Loader2 className="h-4 w-4 animate-spin" /> Checking your
+            attendance…
           </p>
         )}
         {error && (
           <div className="mt-1 text-sm">
             <p className="text-destructive">{error}</p>
             {notFound ? (
-              <Button variant="outline" size="sm" className="mt-2" onClick={onReset}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={onReset}
+              >
                 Register again
               </Button>
             ) : (
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void load()}
+              >
                 <RefreshCw /> Try again
               </Button>
             )}
           </div>
         )}
-        {records?.length === 0 && <p className="mt-1 text-sm text-muted-foreground">You haven't timed in today.</p>}
+        {records?.length === 0 && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            You haven't timed in today.
+          </p>
+        )}
         {records?.map((r) => (
           <div key={r.eventId} className="mt-2 flex items-start gap-3">
             {r.timeOut ? (
@@ -93,9 +137,17 @@ export default function Home({
             <div className="min-w-0 text-sm">
               <p className="truncate font-semibold">{r.eventName}</p>
               <p className="text-muted-foreground">
-                In <span className="font-medium text-foreground">{r.timeIn}</span>
-                {' · '}
-                Out {r.timeOut ? <span className="font-medium text-foreground">{r.timeOut}</span> : 'not yet'}
+                In{" "}
+                <span className="font-medium text-foreground">{r.timeIn}</span>
+                {" · "}
+                Out{" "}
+                {r.timeOut ? (
+                  <span className="font-medium text-foreground">
+                    {r.timeOut}
+                  </span>
+                ) : (
+                  "not yet"
+                )}
               </p>
             </div>
           </div>
@@ -106,28 +158,34 @@ export default function Home({
       <section className="mt-8 flex flex-1 flex-col gap-4">
         <h1 className="text-2xl font-bold">What would you like to do?</h1>
 
-        <button
-          type="button"
-          onClick={() => onScan('in')}
-          className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
-        >
-          <LogIn className="h-10 w-10 shrink-0" strokeWidth={2.5} />
-          <span>
-            <span className="block text-3xl font-extrabold">Time In</span>
-            <span className="block text-base opacity-90">When you arrive at the event</span>
-          </span>
-        </button>
+        {canTimeIn && (
+          <button
+            type="button"
+            onClick={() => onScan("in")}
+            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
+          >
+            <LogIn className="h-10 w-10 shrink-0" strokeWidth={2.5} />
+            <span>
+              <span className="block text-3xl font-extrabold">Time In</span>
+              <span className="block text-base opacity-90">
+                When you arrive at the event
+              </span>
+            </span>
+          </button>
+        )}
 
         {canTimeOut && (
           <button
             type="button"
-            onClick={() => onScan('out')}
+            onClick={() => onScan("out")}
             className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
           >
             <LogOut className="h-10 w-10 shrink-0" strokeWidth={2.5} />
             <span>
               <span className="block text-3xl font-extrabold">Time Out</span>
-              <span className="block text-base opacity-90">When you leave the event</span>
+              <span className="block text-base opacity-90">
+                When you leave the event
+              </span>
             </span>
           </button>
         )}
@@ -135,10 +193,10 @@ export default function Home({
         <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
           {canTimeOut
-            ? 'Scan the Time In or Time Out QR code shown by your organizer.'
-            : 'Time Out appears here after you time in.'}
+            ? "Scan the Time Out QR code shown by your organizer."
+            : "Time Out appears here after you time in."}
         </p>
       </section>
     </main>
-  )
+  );
 }
