@@ -121,6 +121,11 @@ export type MyQr = { qr: string; secondsLeft: number; periodSeconds: number }
 /** Staff scan result: the usual scan result plus who was scanned. */
 export type StaffScanResult = ScanResult & { yearLevel: string; section: string }
 
+export type WalkInStudent = { lastName: string; firstName: string; mi: string; grade: string; section: string; adviser: string }
+export type WalkInResult = StaffScanResult & { existing?: boolean }
+/** A walk-in still timed in, for the Time Out list. */
+export type WalkInItem = { studentId: string; fullName: string; yearLevel: string; section: string; timeIn: string }
+
 export type AdminRole = 'super' | 'staff'
 
 export type LoginResult = { token: string; expiresAt: number; role: AdminRole }
@@ -297,6 +302,11 @@ export const api = {
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
   getSheetUrl: () => request<string>('getSheetUrl', {}, { admin: true }),
+  walkInTimeIn: (eventId: string, s: WalkInStudent) =>
+    request<WalkInResult>('walkInTimeIn', { ...s, eventId }, { admin: true, timeoutMs: 30_000 }),
+  getWalkIns: (eventId: string) => request<WalkInItem[]>('getWalkIns', { eventId }, { admin: true }),
+  walkInTimeOut: (eventId: string, studentId: string) =>
+    request<WalkInResult>('walkInTimeOut', { eventId, studentId }, { admin: true, timeoutMs: 30_000 }),
   getMaintenance: () => request<boolean>('getMaintenance', {}, { admin: true }),
   setMaintenance: (on: boolean) => request<boolean>('setMaintenance', { on }, { admin: true }),
 }

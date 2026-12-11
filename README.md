@@ -161,6 +161,8 @@ Warnings students may see:
 
 The header shows whether you're logged in as **Super admin** or **Staff**. Staff only see the event list with the QR and scan buttons.
 
+**Walk-in (students without a phone).** On each event, staff and the super admin have a **Walk-in** button. **Time In** tab: type the student's name, year level, department - section and adviser (check their school ID first) and tap **Time In**. If that student is already registered (same name, year level and section), their account is used; otherwise an account with no phone is made, and they can still register on their own phone later. **Time Out** tab: a list of walk-ins still timed in, each with a **Time Out** button. The usual rules apply: the event must be active, Time In / Time Out open, inside the time window, and not in maintenance. The Attendance sheet's new **Method** column shows how each time-in was made: `QR`, `Staff scan` or `Walk-in` (blank for rows from before this column existed).
+
 **Maintenance mode.** At the top of **Events**, the super admin can **Turn on maintenance** before updating the app. While it's on, students see a "We're updating the app" page (it checks every minute and reopens the app by itself when maintenance is turned off), the QR screens show "Under maintenance" with no code, and all scans, including staff scans, are refused. Admins can still log in and work, and an amber banner reminds everyone it's on. The setting is the `MAINTENANCE` Script Property (`1` = on). It can take up to 5 minutes to apply if you change that property by hand, but the button applies it right away.
 
 **Time In is closed until the super admin opens it.** Each event shows *Time In closed* / *Time In open*. While it's closed, the Time In QR screen shows **"Time In isn't open yet. Time In hasn't been opened for this event. Please contact your administrator."** with no QR and no countdown, time-in scans (including staff scans) are rejected, and students don't see the Time In button. The super admin taps **Open Time In** when it's time, and can **Close Time In** again. Once open, the event's time window still applies. Events created before this switch existed count as open.
@@ -183,7 +185,7 @@ The header shows whether you're logged in as **Super admin** or **Staff**. Staff
 
 | Tab | Columns |
 |---|---|
-| **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section |
+| **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section, Method (QR, Staff scan or Walk-in) |
 | **Students** | Student ID, Last Name, First Name, MI, Full Name, Adviser, Device ID, Registered At, Year Level (1–5), Department - Section |
 | **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements, Time Out Open, Time In Open |
 

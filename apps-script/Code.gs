@@ -28,8 +28,8 @@ var SHEETS = {
   attendance: {
     name: 'Attendance',
     // New columns go at the end so existing rows keep their positions.
-    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out', 'Year Level', 'Department - Section'],
-    widths: [240, 220, 200, 220, 130, 280, 280, 200, 70, 160]
+    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out', 'Year Level', 'Department - Section', 'Method'],
+    widths: [240, 220, 200, 220, 130, 280, 280, 200, 70, 160, 110]
   },
   students: {
     name: 'Students',
@@ -137,11 +137,14 @@ var ADMIN_ACTIONS = {
   setTimeOutOpen: actionSetTimeOutOpen_,
   setTimeInOpen: actionSetTimeInOpen_,
   getMaintenance: function () { return maintenanceOn_(); },
+  walkInTimeIn: actionWalkInTimeIn_,
+  getWalkIns: actionGetWalkIns_,
+  walkInTimeOut: actionWalkInTimeOut_,
   setMaintenance: actionSetMaintenance_
 };
 
 // Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
-var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true };
+var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true, walkInTimeIn: true, getWalkIns: true, walkInTimeOut: true };
 
 function doPost(e) {
   try {
@@ -183,24 +186,36 @@ function doPost(e) {
 // Public actions
 // ============================================================================
 
+/** Checks and cleans the student fields shared by self-registration and walk-in. */
+function readStudentFields_(req) {
+  var f = {
+    lastName: properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName)),
+    firstName: properCase_(requireString_(req.firstName, 'First name', LIMITS.personName)),
+    mi: cleanInitial_(optionalString_(req.mi, 'Middle initial', 5)),
+    grade: requireString_(req.grade, 'Year level', 2),
+    section: cleanText_(requireString_(req.section, 'Department - Section', LIMITS.section)),
+    adviser: cleanText_(requireString_(req.adviser, 'Adviser', LIMITS.adviser))
+  };
+  if (!f.lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
+  if (!f.firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
+  if (GRADES.indexOf(f.grade) < 0) throw new AppError('VALIDATION', 'Choose your year level.');
+  if (!f.section) throw new AppError('VALIDATION', 'Department - Section is required.');
+  if (!f.adviser) throw new AppError('VALIDATION', 'Adviser is required.');
+  f.fullName = buildFullName_(f.lastName, f.firstName, f.mi);
+  return f;
+}
+
+// A student is identified by name + grade + section (case-insensitive).
+function studentKey_(name, grade, section) {
+  return (name + '|' + grade + '|' + section).toUpperCase();
+}
+
 function actionRegister_(req) {
-  var lastName = properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName));
-  var firstName = properCase_(requireString_(req.firstName, 'First name', LIMITS.personName));
-  var mi = cleanInitial_(optionalString_(req.mi, 'Middle initial', 5));
-  var grade = requireString_(req.grade, 'Year level', 2);
-  var section = cleanText_(requireString_(req.section, 'Department - Section', LIMITS.section));
-  var adviser = cleanText_(requireString_(req.adviser, 'Adviser', LIMITS.adviser));
+  var f = readStudentFields_(req);
+  var lastName = f.lastName, firstName = f.firstName, mi = f.mi, grade = f.grade, section = f.section, adviser = f.adviser;
   var deviceId = requireId_(req.deviceId, 'Device ID');
-
-  if (!lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
-  if (!firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
-  if (GRADES.indexOf(grade) < 0) throw new AppError('VALIDATION', 'Choose your year level.');
-  if (!section) throw new AppError('VALIDATION', 'Department - Section is required.');
-  if (!adviser) throw new AppError('VALIDATION', 'Adviser is required.');
-
-  var fullName = buildFullName_(lastName, firstName, mi);
-  // A student is identified by name + grade + section (case-insensitive).
-  var keyOf = function (name, g, sec) { return (name + '|' + g + '|' + sec).toUpperCase(); };
+  var fullName = f.fullName;
+  var keyOf = studentKey_;
   var key = keyOf(fullName, grade, section);
 
   // One phone = one student, for good. A student who changes phones is reset by the organizer:
@@ -341,8 +356,8 @@ function timeIn_(s) {
     }
 
     appendRow_(sheet,
-      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, '', yearLevel_(student.grade), student.section],
-      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@' });
+      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, '', yearLevel_(student.grade), student.section, s.method || 'QR'],
+      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@', 11: '@' });
 
     return {
       fullName: student.fullName,
@@ -782,9 +797,85 @@ function actionStaffScan_(req) {
   var now = new Date();
   var s = {
     event: event, student: student, studentId: parsed.studentId, deviceId: student.deviceId, now: now,
-    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm')
+    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm'), method: 'Staff scan'
   };
   var result = kind === 'out' ? timeOut_(s) : timeIn_(s);
+  result.yearLevel = yearLevel_(student.grade);
+  result.section = student.section;
+  return result;
+}
+
+// ---------- Walk-in (students without a phone at the event; staff fill in their details) ----------
+
+/** The event, checked for staff actions that record attendance. */
+function walkInEvent_(eventId) {
+  var event = findEvent_(requireEventId_(eventId));
+  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+  if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
+  requireNoMaintenance_();
+  return event;
+}
+
+function walkInScan_(event, student) {
+  var now = new Date();
+  return {
+    event: event, student: student, studentId: student.studentId, deviceId: '', now: now,
+    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm'), method: 'Walk-in'
+  };
+}
+
+/**
+ * Staff time in a student who has no phone. An existing account (same name, year level and section)
+ * is reused, e.g. a registered student who forgot their phone; otherwise one is made with no phone linked.
+ */
+function actionWalkInTimeIn_(req) {
+  var event = walkInEvent_(req.eventId);
+  var f = readStudentFields_(req);
+  var key = studentKey_(f.fullName, f.grade, f.section);
+  // Own lock, released before timeIn_ takes its own (the two must not nest).
+  var student = withLock_(function () {
+    var sheet = getSheet_('students');
+    ensureHeaders_(sheet, 'students');
+    var rows = readRows_(sheet, SHEETS.students.headers.length);
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r[0] && studentKey_(String(r[4]), String(r[8]), String(r[9])) === key) {
+        return { studentId: String(r[0]), fullName: String(r[4]), adviser: String(r[5]), grade: String(r[8]), section: String(r[9]), existing: true };
+      }
+    }
+    var id = Utilities.getUuid();
+    appendRow_(sheet,
+      [id, f.lastName, f.firstName, f.mi, f.fullName, f.adviser, '', new Date(), f.grade, f.section],
+      { 1: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@' });
+    return { studentId: id, fullName: f.fullName, adviser: f.adviser, grade: f.grade, section: f.section, existing: false };
+  });
+  var result = timeIn_(walkInScan_(event, student));
+  result.yearLevel = yearLevel_(student.grade);
+  result.section = student.section;
+  result.existing = student.existing;
+  return result;
+}
+
+/** Walk-ins of this event still timed in, for the Time Out list. */
+function actionGetWalkIns_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var rows = eventRows_(getSheet_('attendance'), eventId).rows;
+  var list = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (String(r[4]) !== eventId || String(r[10]) !== 'Walk-in') continue;
+    if (r[7] !== '' && r[7] !== null) continue;
+    list.push({ studentId: String(r[5]), fullName: String(r[0]), yearLevel: String(r[8]), section: String(r[9]), timeIn: shortTime_(r[2]) });
+  }
+  list.sort(function (a, b) { return a.fullName.localeCompare(b.fullName); });
+  return list;
+}
+
+function actionWalkInTimeOut_(req) {
+  var event = walkInEvent_(req.eventId);
+  var student = findStudent_(requireId_(req.studentId, 'Student ID'));
+  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'Student not found.');
+  var result = timeOut_(walkInScan_(event, student));
   result.yearLevel = yearLevel_(student.grade);
   result.section = student.section;
   return result;

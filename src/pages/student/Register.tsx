@@ -1,20 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import StudentFields, { emptyStudentFields, missingStudentFields, type StudentFieldValues } from '@/components/StudentFields'
 import { api, errorMessage } from '@/lib/api'
-import { buildFullName, cleanInitial, yearLevel } from '@/lib/name'
+import { buildFullName, yearLevel } from '@/lib/name'
 import { getDeviceId, type StudentProfile } from '@/lib/storage'
 
 export default function Register({ onRegistered }: { onRegistered: (p: StudentProfile) => void }) {
-  const [lastName, setLastName] = useState('')
-  const [firstName, setFirstName] = useState('')
-  const [mi, setMi] = useState('')
-  const [grade, setGrade] = useState('')
-  const [section, setSection] = useState('')
-  const [adviser, setAdviser] = useState('')
+  const [v, setV] = useState<StudentFieldValues>(emptyStudentFields)
+  const { lastName, firstName, mi, grade, section, adviser } = v
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -59,13 +53,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   }
 
   // Tell the student what's still missing instead of a silent disabled button.
-  const missing = [
-    !lastName.trim() && 'last name',
-    !firstName.trim() && 'first name',
-    !grade && 'year level',
-    !section.trim() && 'department - section',
-    !adviser.trim() && 'adviser',
-  ].filter(Boolean) as string[]
+  const missing = missingStudentFields(v)
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -77,106 +65,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
       </header>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
-        <fieldset className="flex flex-col gap-4">
-          <legend className="sr-only">Your name</legend>
-          <p aria-hidden className="-mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Your name
-          </p>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="lastName">Last name *</Label>
-            <Input
-              id="lastName"
-              autoComplete="family-name"
-              autoCapitalize="words"
-              maxLength={50}
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Dela Cruz"
-              required
-            />
-          </div>
-          {/* First name and the one-letter initial share a row. */}
-          <div className="grid grid-cols-[1fr_5.5rem] gap-3">
-            <div className="flex min-w-0 flex-col gap-2">
-              <Label htmlFor="firstName">First name *</Label>
-              <Input
-                id="firstName"
-                autoComplete="given-name"
-                autoCapitalize="words"
-                maxLength={50}
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="Juan"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="mi">M.I.</Label>
-              <Input
-                id="mi"
-                autoComplete="additional-name"
-                autoCapitalize="characters"
-                maxLength={1}
-                value={mi}
-                onChange={(e) => setMi(cleanInitial(e.target.value))}
-                placeholder="D"
-                aria-describedby="mi-hint"
-                className="text-center uppercase"
-              />
-            </div>
-          </div>
-          <p id="mi-hint" className="-mt-2 text-xs text-muted-foreground">
-            Middle initial is optional.
-          </p>
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-4 border-t pt-6">
-          <legend className="sr-only">Your class</legend>
-          <p aria-hidden className="-mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Your class
-          </p>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="grade">Year Level *</Label>
-            <NativeSelect id="grade" value={grade} onChange={(e) => setGrade(e.target.value)} required>
-              <option value="" disabled>
-                Choose your year level
-              </option>
-              {['1', '2', '3', '4', '5'].map((g) => (
-                <option key={g} value={g}>
-                  {yearLevel(g)}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="section">Department - Section *</Label>
-            <Input
-              id="section"
-              autoComplete="off"
-              autoCapitalize="characters"
-              maxLength={50}
-              value={section}
-              onChange={(e) => setSection(e.target.value)}
-              placeholder="IT-1A"
-              required
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="adviser">Adviser (complete name) *</Label>
-            <Input
-              id="adviser"
-              autoComplete="off"
-              autoCapitalize="words"
-              maxLength={80}
-              value={adviser}
-              onChange={(e) => setAdviser(e.target.value)}
-              placeholder="Maria L. Santos"
-              required
-            />
-          </div>
-        </fieldset>
+        <StudentFields value={v} onChange={setV} />
 
         {/* Same layout as the name card on the home screen, so students see exactly what they'll get. */}
         {preview && (

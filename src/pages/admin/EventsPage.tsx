@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import type { MaintenanceContext } from "./AdminShell";
-import { Loader2, Pencil, Plus, QrCode, ScanLine, Trash2, Wrench } from "lucide-react";
+import { Loader2, Pencil, Plus, QrCode, ScanLine, Trash2, UserPlus, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -313,7 +313,7 @@ export default function EventsPage() {
                 </div>
 
                 {/* Run the event */}
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <Link
                     to={`/admin/display/${encodeURIComponent(ev.eventId)}`}
                     className={buttonVariants()}
@@ -331,6 +331,12 @@ export default function EventsPage() {
                     className={buttonVariants({ variant: "outline" })}
                   >
                     <ScanLine /> Scan students
+                  </Link>
+                  <Link
+                    to={`/admin/walkin/${encodeURIComponent(ev.eventId)}`}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <UserPlus /> Walk-in
                   </Link>
                 </div>
 

@@ -6,6 +6,7 @@ import EventsPage from './EventsPage'
 import QrDisplay from './QrDisplay'
 import StaffScan from './StaffScan'
 import StudentsPage from './StudentsPage'
+import WalkInPage from './WalkInPage'
 
 export default function AdminApp() {
   const token = useAdminToken()
@@ -19,6 +20,7 @@ export default function AdminApp() {
         <Route index element={<Navigate to="/admin/events" replace />} />
         <Route path="events" element={<EventsPage />} />
         <Route path="students" element={<StudentsPage />} />
+        <Route path="walkin/:eventId" element={<WalkInPage />} />
         <Route path="*" element={<Navigate to="/admin/events" replace />} />
       </Route>
     </Routes>
