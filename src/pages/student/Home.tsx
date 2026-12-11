@@ -260,7 +260,7 @@ export default function Home({
         <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
           {waitingForTimeOut && !canTimeIn
-            ? "You're timed in. Time Out isn't open yet. Please contact your administrator if you need to leave."
+            ? "You're timed in. Time Out isn't open yet. Please wait until it's time to time out."
             : done
               ? timedOut
                 ? "You've timed out. Time In will appear here if another event opens."
