@@ -1,0 +1,142 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api, errorMessage } from '@/lib/api'
+import { buildFullName, cleanInitial } from '@/lib/name'
+import { getDeviceId, type StudentProfile } from '@/lib/storage'
+
+export default function Register({ onRegistered }: { onRegistered: (p: StudentProfile) => void }) {
+  const [lastName, setLastName] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [mi, setMi] = useState('')
+  const [adviser, setAdviser] = useState('')
+
+  // Known advisers are only offered as typing suggestions; any name can be entered.
+  const [advisers, setAdvisers] = useState<string[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api.getAdvisers().then(setAdvisers, () => {})
+    // Warm up the scanner code while the student types (helps on slow data).
+    const warm = () => void import('html5-qrcode').catch(() => {})
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number }
+    if (w.requestIdleCallback) w.requestIdleCallback(warm)
+    else window.setTimeout(warm, 1500)
+  }, [])
+
+  const preview = buildFullName(lastName, firstName, mi)
+  const canSubmit = !!preview && !!adviser.trim() && !submitting
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!canSubmit) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const s = await api.register({ lastName, firstName, mi, adviser: adviser.trim(), deviceId: getDeviceId() })
+      onRegistered({ studentId: s.studentId, fullName: s.fullName, adviser: s.adviser, registeredAt: new Date().toISOString() })
+    } catch (err) {
+      setError(errorMessage(err))
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <header className="mb-6">
+        <h1 className="text-2xl font-bold">Register</h1>
+        <p className="mt-1 text-base text-muted-foreground">
+          Do this once. After this, the app opens straight to the scanner.
+        </p>
+      </header>
+
+      <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="lastName">Last name *</Label>
+          <Input
+            id="lastName"
+            autoComplete="family-name"
+            autoCapitalize="words"
+            maxLength={50}
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            placeholder="Dela Cruz"
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="firstName">First name *</Label>
+          <Input
+            id="firstName"
+            autoComplete="given-name"
+            autoCapitalize="words"
+            maxLength={50}
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            placeholder="Juan"
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="mi">Middle initial (optional)</Label>
+          <Input
+            id="mi"
+            autoComplete="additional-name"
+            autoCapitalize="characters"
+            maxLength={1}
+            value={mi}
+            onChange={(e) => setMi(cleanInitial(e.target.value))}
+            placeholder="D"
+            className="w-24 text-center uppercase"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="adviser">Adviser *</Label>
+          <Input
+            id="adviser"
+            list="adviser-suggestions"
+            autoComplete="off"
+            autoCapitalize="words"
+            maxLength={80}
+            value={adviser}
+            onChange={(e) => setAdviser(e.target.value)}
+            placeholder="Type your adviser's name"
+            required
+          />
+          <datalist id="adviser-suggestions">
+            {advisers.map((a) => (
+              <option key={a} value={a} />
+            ))}
+          </datalist>
+        </div>
+
+        <div className="rounded-md bg-muted px-4 py-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">You will appear as</p>
+          <p className="mt-1 min-h-6 text-lg font-semibold">{preview || '—'}</p>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" size="lg" disabled={!canSubmit} className="w-full">
+          {submitting ? (
+            <>
+              <Loader2 className="animate-spin" /> Registering…
+            </>
+          ) : (
+            'Register'
+          )}
+        </Button>
+      </form>
+    </main>
+  )
+}

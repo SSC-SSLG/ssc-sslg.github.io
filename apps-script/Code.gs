@@ -1,0 +1,747 @@
+/**
+ * QR Attendance - Google Apps Script backend (API only).
+ *
+ * Paste this whole file into Extensions > Apps Script of your Google Sheet.
+ * 1. Project Settings > Script Properties: add ADMIN_PASSWORD.
+ * 2. Run setup() once (select it in the toolbar, click Run, authorize).
+ * 3. Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ *
+ * All requests are POST with a JSON string body sent as text/plain:
+ *   { "action": "timeIn", ...params, "token": "<admin token, admin actions only>" }
+ * All responses:
+ *   { "ok": true, "data": ... }  or  { "ok": false, "error": "message", "code": "CODE" }
+ */
+
+// ============================================================================
+// Settings
+// ============================================================================
+
+var TZ = 'Asia/Manila';
+var PERIOD_SECONDS = 30;           // QR rotates every 30 seconds
+var SESSION_HOURS = 8;             // admin session length
+var CACHE_SECONDS = 60;            // advisers / events cache
+var LOCK_WAIT_MS = 20000;          // how long a request waits for its turn
+var TIME_IN_FORMAT = 'MM/dd/yyyy hh:mm:ss AM/PM'; // Google Sheets number format
+var MAX_BODY_CHARS = 5000;
+
+var SHEETS = {
+  attendance: {
+    name: 'Attendance',
+    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID'],
+    widths: [240, 220, 200, 220, 130, 280, 280]
+  },
+  students: {
+    name: 'Students',
+    headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At'],
+    widths: [280, 150, 150, 40, 240, 220, 280, 200]
+  },
+  advisers: {
+    name: 'Advisers',
+    headers: ['Name', 'Active'],
+    widths: [300, 80]
+  },
+  events: {
+    name: 'Events',
+    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At'],
+    widths: [130, 260, 110, 90, 90, 70, 200]
+  }
+};
+
+var LIMITS = { personName: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
+
+var CACHE_KEYS = { advisers: 'advisers_v1', events: 'events_v1' };
+
+// ============================================================================
+// Setup (run once from the editor)
+// ============================================================================
+
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone(TZ);
+
+  Object.keys(SHEETS).forEach(function (key) {
+    var def = SHEETS[key];
+    var sheet = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
+    var header = sheet.getRange(1, 1, 1, def.headers.length);
+    header.setValues([def.headers]).setFontWeight('bold').setBackground('#e8eaed');
+    sheet.setFrozenRows(1);
+    def.widths.forEach(function (w, i) { sheet.setColumnWidth(i + 1, w); });
+  });
+
+  // Column formats (applied to the whole column so new rows inherit them).
+  var att = ss.getSheetByName(SHEETS.attendance.name);
+  att.getRange('C2:C').setNumberFormat(TIME_IN_FORMAT);
+  att.getRange('E2:G').setNumberFormat('@');
+
+  var stu = ss.getSheetByName(SHEETS.students.name);
+  stu.getRange('A2:A').setNumberFormat('@');
+  stu.getRange('G2:G').setNumberFormat('@');
+  stu.getRange('H2:H').setNumberFormat(TIME_IN_FORMAT);
+
+  var ev = ss.getSheetByName(SHEETS.events.name);
+  ev.getRange('A2:A').setNumberFormat('@');
+  ev.getRange('C2:E').setNumberFormat('@'); // keep "2026-12-11" and "07:30" as plain text
+  ev.getRange('G2:G').setNumberFormat(TIME_IN_FORMAT);
+
+  // Remove the default empty "Sheet1" if it is still there.
+  var defaultSheet = ss.getSheetByName('Sheet1');
+  if (defaultSheet && ss.getSheets().length > 1 && defaultSheet.getLastRow() === 0) ss.deleteSheet(defaultSheet);
+  ss.setActiveSheet(att);
+  ss.moveActiveSheet(1);
+
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('QR_SECRET')) {
+    props.setProperty('QR_SECRET', randomHex_(64));
+    Logger.log('Generated a new QR_SECRET.');
+  }
+  if (!props.getProperty('ADMIN_PASSWORD')) {
+    Logger.log('WARNING: ADMIN_PASSWORD is not set. Add it in Project Settings > Script Properties.');
+  }
+
+  clearCaches_();
+  Logger.log('Setup complete. Sheets: ' + Object.keys(SHEETS).map(function (k) { return SHEETS[k].name; }).join(', '));
+}
+
+// ============================================================================
+// HTTP entry points
+// ============================================================================
+
+function doGet() {
+  return json_({ ok: true, data: { status: 'ok', service: 'qr-attendance', time: formatManila_(new Date(), "yyyy-MM-dd'T'HH:mm:ssXXX") } });
+}
+
+var PUBLIC_ACTIONS = {
+  getAdvisers: actionGetAdvisers_,
+  register: actionRegister_,
+  timeIn: actionTimeIn_,
+  adminLogin: actionAdminLogin_
+};
+
+var ADMIN_ACTIONS = {
+  adminLogout: actionAdminLogout_,
+  addAdviser: actionAddAdviser_,
+  removeAdviser: actionRemoveAdviser_,
+  getEvents: actionGetEvents_,
+  createEvent: actionCreateEvent_,
+  setEventActive: actionSetEventActive_,
+  getQrToken: actionGetQrToken_,
+  getAttendance: actionGetAttendance_
+};
+
+function doPost(e) {
+  try {
+    var raw = e && e.postData && typeof e.postData.contents === 'string' ? e.postData.contents : '';
+    if (!raw || raw.length > MAX_BODY_CHARS) throw new AppError('BAD_REQUEST', 'Invalid request.');
+
+    var req;
+    try {
+      req = JSON.parse(raw);
+    } catch (parseErr) {
+      throw new AppError('BAD_REQUEST', 'Invalid request.');
+    }
+    if (!req || typeof req !== 'object' || Array.isArray(req) || typeof req.action !== 'string') {
+      throw new AppError('BAD_REQUEST', 'Invalid request.');
+    }
+
+    var action = req.action;
+    if (Object.prototype.hasOwnProperty.call(PUBLIC_ACTIONS, action)) {
+      return json_({ ok: true, data: PUBLIC_ACTIONS[action](req) });
+    }
+    if (Object.prototype.hasOwnProperty.call(ADMIN_ACTIONS, action)) {
+      requireSession_(req.token);
+      return json_({ ok: true, data: ADMIN_ACTIONS[action](req) });
+    }
+    throw new AppError('UNKNOWN_ACTION', 'Unknown action.');
+  } catch (err) {
+    if (err instanceof AppError) return json_({ ok: false, error: err.message, code: err.code });
+    console.error(err && err.stack ? err.stack : err);
+    return json_({ ok: false, error: 'Something went wrong on the server. Please try again.', code: 'SERVER_ERROR' });
+  }
+}
+
+// ============================================================================
+// Public actions
+// ============================================================================
+
+function actionGetAdvisers_() {
+  return getActiveAdvisers_();
+}
+
+function actionRegister_(req) {
+  var lastName = properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName));
+  var firstName = properCase_(requireString_(req.firstName, 'First name', LIMITS.personName));
+  var mi = cleanInitial_(optionalString_(req.mi, 'Middle initial', 5));
+  var adviser = requireString_(req.adviser, 'Adviser', LIMITS.adviser);
+  var deviceId = requireId_(req.deviceId, 'Device ID');
+
+  if (!lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
+  if (!firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
+
+  // Adviser is typed in by the student. If it matches a listed adviser (ignoring case),
+  // use the listed spelling so the same adviser isn't recorded several ways.
+  adviser = cleanText_(adviser);
+  if (!adviser) throw new AppError('VALIDATION', 'Adviser is required.');
+  var advisers = getActiveAdvisers_();
+  var matchedAdviser = adviser;
+  for (var i = 0; i < advisers.length; i++) {
+    if (advisers[i].toUpperCase() === adviser.toUpperCase()) { matchedAdviser = advisers[i]; break; }
+  }
+
+  var fullName = buildFullName_(lastName, firstName, mi);
+  var key = (fullName + '|' + matchedAdviser).toUpperCase();
+
+  return withLock_(function () {
+    var sheet = getSheet_('students');
+    var rows = readRows_(sheet, SHEETS.students.headers.length);
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      if ((String(row[4]) + '|' + String(row[5])).toUpperCase() === key) {
+        return {
+          studentId: String(row[0]), lastName: String(row[1]), firstName: String(row[2]), mi: String(row[3]),
+          fullName: String(row[4]), adviser: String(row[5]), existing: true
+        };
+      }
+    }
+
+    var studentId = Utilities.getUuid();
+    appendRow_(sheet,
+      [studentId, lastName, firstName, mi, fullName, matchedAdviser, deviceId, new Date()],
+      { 1: '@', 7: '@', 8: TIME_IN_FORMAT });
+    return {
+      studentId: studentId, lastName: lastName, firstName: firstName, mi: mi,
+      fullName: fullName, adviser: matchedAdviser, existing: false
+    };
+  });
+}
+
+function actionTimeIn_(req) {
+  var qr = requireString_(req.qr, 'QR code', LIMITS.qr);
+  var studentId = requireId_(req.studentId, 'Student ID');
+  var deviceId = requireId_(req.deviceId, 'Device ID');
+
+  // 1. QR signature is valid and not expired.
+  var parsed = parseQr_(qr);
+  if (!parsed || !safeEqual_(parsed.signature, sign_(parsed.eventId, parsed.period))) {
+    throw new AppError('QR_INVALID', 'Invalid QR code');
+  }
+  var nowPeriod = currentPeriod_();
+  if (parsed.period !== nowPeriod && parsed.period !== nowPeriod - 1) {
+    throw new AppError('QR_EXPIRED', 'QR expired - scan the screen again');
+  }
+
+  // 2. Event exists and is active.
+  var event = findEvent_(parsed.eventId);
+  if (!event) throw new AppError('QR_INVALID', 'Invalid QR code');
+  if (!event.active) throw new AppError('EVENT_CLOSED', 'Time-in is closed for this event');
+
+  // 3. Current Manila time is within the time-in window.
+  var now = new Date();
+  var today = formatManila_(now, 'yyyy-MM-dd');
+  var hhmm = formatManila_(now, 'HH:mm');
+  if (today < event.date || (today === event.date && hhmm < event.startTime)) {
+    throw new AppError('NOT_OPEN', 'Time-in has not started yet. It opens at ' + to12h_(event.startTime) + '.');
+  }
+  if (today > event.date || hhmm > event.endTime) {
+    throw new AppError('EVENT_CLOSED', 'Time-in is closed for this event');
+  }
+
+  // 4. Student exists.
+  var student = findStudent_(studentId);
+  if (!student) {
+    throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
+  }
+
+  // 5-7 run under the lock so two requests can't both pass the duplicate checks.
+  return withLock_(function () {
+    var sheet = getSheet_('attendance');
+    var rows = readRows_(sheet, SHEETS.attendance.headers.length);
+    var existing = null;
+    var deviceUsedByOther = false;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (String(row[4]) !== event.eventId) continue;
+      if (String(row[5]) === studentId) { existing = row; break; }
+      if (String(row[6]) === deviceId) deviceUsedByOther = true;
+    }
+
+    // 5. Already timed in: report the original time.
+    if (existing) {
+      var original = existing[2] instanceof Date ? formatManila_(existing[2], 'h:mm a') : String(existing[2]);
+      throw new AppError('ALREADY_TIMED_IN', 'Already timed in at ' + original);
+    }
+    // 6. One phone per student per event.
+    if (deviceUsedByOther) {
+      throw new AppError('DEVICE_USED', 'This phone was already used by another student for this event');
+    }
+
+    // 7. Record it.
+    appendRow_(sheet,
+      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId],
+      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@' });
+
+    return {
+      fullName: student.fullName,
+      adviser: student.adviser,
+      eventName: event.name,
+      timeIn: formatManila_(now, 'h:mm a'),
+      timeInFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a')
+    };
+  });
+}
+
+// ============================================================================
+// Admin auth
+// ============================================================================
+
+function actionAdminLogin_(req) {
+  var password = requireString_(req.password, 'Password', LIMITS.password, true);
+  var expected = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  if (!expected) {
+    throw new AppError('NOT_CONFIGURED', 'Admin password is not set. Add ADMIN_PASSWORD in Script Properties.');
+  }
+  if (!safeEqual_(password, expected)) {
+    Utilities.sleep(1500); // slows down password guessing
+    throw new AppError('BAD_PASSWORD', 'Wrong password.');
+  }
+  var token = randomHex_(64);
+  var expiresAt = Date.now() + SESSION_HOURS * 3600 * 1000;
+  putSession_(token, expiresAt);
+  return { token: token, expiresAt: expiresAt };
+}
+
+function actionAdminLogout_(req) {
+  CacheService.getScriptCache().remove('sess_' + req.token);
+  return null;
+}
+
+// CacheService entries live at most 6 hours, so the session is re-saved while in use
+// (at most every 30 minutes) until its fixed 8-hour expiry.
+function putSession_(token, expiresAt) {
+  var ttl = Math.min(21600, Math.floor((expiresAt - Date.now()) / 1000));
+  if (ttl <= 0) return;
+  CacheService.getScriptCache().put('sess_' + token, expiresAt + '|' + Date.now(), ttl);
+}
+
+function requireSession_(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+    throw new AppError('UNAUTHORIZED', 'Please log in again.');
+  }
+  var cache = CacheService.getScriptCache();
+  var value = cache.get('sess_' + token);
+  if (!value) throw new AppError('UNAUTHORIZED', 'Your session has expired. Please log in again.');
+  var parts = value.split('|');
+  var expiresAt = Number(parts[0]);
+  var savedAt = Number(parts[1]);
+  if (!expiresAt || Date.now() >= expiresAt) {
+    cache.remove('sess_' + token);
+    throw new AppError('UNAUTHORIZED', 'Your session has expired. Please log in again.');
+  }
+  if (Date.now() - savedAt > 30 * 60 * 1000) putSession_(token, expiresAt);
+}
+
+// ============================================================================
+// Admin actions
+// ============================================================================
+
+function actionAddAdviser_(req) {
+  var name = cleanText_(requireString_(req.name, 'Adviser name', LIMITS.adviser));
+  if (!name) throw new AppError('VALIDATION', 'Adviser name is required.');
+  withLock_(function () {
+    var sheet = getSheet_('advisers');
+    var rows = readRows_(sheet, 2);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]).toUpperCase() === name.toUpperCase()) {
+        if (isTrue_(rows[i][1])) throw new AppError('DUPLICATE', 'That adviser is already on the list.');
+        sheet.getRange(i + 2, 2).setValue(true); // re-activate
+        return;
+      }
+    }
+    appendRow_(sheet, [name, true]);
+  });
+  CacheService.getScriptCache().remove(CACHE_KEYS.advisers);
+  return getActiveAdvisers_();
+}
+
+function actionRemoveAdviser_(req) {
+  var name = requireString_(req.name, 'Adviser name', LIMITS.adviser);
+  withLock_(function () {
+    var sheet = getSheet_('advisers');
+    var rows = readRows_(sheet, 2);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]).toUpperCase() === name.toUpperCase()) sheet.getRange(i + 2, 2).setValue(false);
+    }
+  });
+  CacheService.getScriptCache().remove(CACHE_KEYS.advisers);
+  return getActiveAdvisers_();
+}
+
+function actionGetEvents_() {
+  return getEvents_().slice().sort(function (a, b) {
+    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+  });
+}
+
+function actionCreateEvent_(req) {
+  var name = cleanText_(requireString_(req.name, 'Event name', LIMITS.eventName));
+  var date = requireString_(req.date, 'Date', 10);
+  var startTime = requireString_(req.startTime, 'Start time', 5);
+  var endTime = requireString_(req.endTime, 'End time', 5);
+
+  if (!name) throw new AppError('VALIDATION', 'Event name is required.');
+  if (!isValidDate_(date)) throw new AppError('VALIDATION', 'Date must be a valid date (YYYY-MM-DD).');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) throw new AppError('VALIDATION', 'Start time must be HH:mm.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) throw new AppError('VALIDATION', 'End time must be HH:mm.');
+  if (startTime >= endTime) throw new AppError('VALIDATION', 'End time must be after start time.');
+
+  var event = {
+    eventId: 'E' + randomHex_(10).toUpperCase(),
+    name: name, date: date, startTime: startTime, endTime: endTime,
+    active: true, createdAt: new Date().toISOString()
+  };
+  withLock_(function () {
+    appendRow_(getSheet_('events'),
+      [event.eventId, name, date, startTime, endTime, true, new Date()],
+      { 1: '@', 3: '@', 4: '@', 5: '@', 7: TIME_IN_FORMAT });
+  });
+  CacheService.getScriptCache().remove(CACHE_KEYS.events);
+  return event;
+}
+
+function actionSetEventActive_(req) {
+  var eventId = requireEventId_(req.eventId);
+  if (typeof req.active !== 'boolean') throw new AppError('VALIDATION', 'active must be true or false.');
+  var found = withLock_(function () {
+    var sheet = getSheet_('events');
+    var rows = readRows_(sheet, 1);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === eventId) {
+        sheet.getRange(i + 2, 6).setValue(req.active);
+        return true;
+      }
+    }
+    return false;
+  });
+  if (!found) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+  CacheService.getScriptCache().remove(CACHE_KEYS.events);
+  return findEvent_(eventId);
+}
+
+function actionGetQrToken_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var event = findEvent_(eventId);
+  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+
+  var nowSeconds = Math.floor(Date.now() / 1000);
+  var period = Math.floor(nowSeconds / PERIOD_SECONDS);
+  return {
+    qr: 'ATT|' + eventId + '|' + period + '|' + sign_(eventId, period),
+    period: period,
+    secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
+    periodSeconds: PERIOD_SECONDS,
+    eventName: event.name,
+    active: event.active,
+    date: event.date,
+    startTime: event.startTime,
+    endTime: event.endTime,
+    count: countAttendance_(eventId)
+  };
+}
+
+function actionGetAttendance_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var event = findEvent_(eventId);
+  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+
+  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
+  var list = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (String(row[4]) !== eventId) continue;
+    var t = row[2] instanceof Date ? row[2] : null;
+    list.push({
+      fullName: String(row[0]),
+      adviser: String(row[1]),
+      timeIn: t ? formatManila_(t, 'h:mm:ss a') : String(row[2]),
+      timeInFull: t ? formatManila_(t, 'MM/dd/yyyy hh:mm:ss a') : String(row[2]),
+      studentId: String(row[5]),
+      _ts: t ? t.getTime() : 0
+    });
+  }
+  list.sort(function (a, b) { return b._ts - a._ts; }); // newest first
+  list.forEach(function (x) { delete x._ts; });
+
+  return {
+    event: event,
+    count: list.length,
+    rows: list,
+    sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
+  };
+}
+
+// ============================================================================
+// Data helpers
+// ============================================================================
+
+function getActiveAdvisers_() {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get(CACHE_KEYS.advisers);
+  if (cached) return JSON.parse(cached);
+
+  var rows = readRows_(getSheet_('advisers'), 2);
+  var list = [];
+  for (var i = 0; i < rows.length; i++) {
+    var name = String(rows[i][0]).trim();
+    if (name && isTrue_(rows[i][1])) list.push(name);
+  }
+  list.sort(function (a, b) { return a.localeCompare(b); });
+  cache.put(CACHE_KEYS.advisers, JSON.stringify(list), CACHE_SECONDS);
+  return list;
+}
+
+function getEvents_() {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get(CACHE_KEYS.events);
+  if (cached) return JSON.parse(cached);
+
+  var rows = readRows_(getSheet_('events'), SHEETS.events.headers.length);
+  var list = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row[0]) continue;
+    list.push({
+      eventId: String(row[0]),
+      name: String(row[1]),
+      date: row[2] instanceof Date ? formatManila_(row[2], 'yyyy-MM-dd') : String(row[2]).trim(),
+      startTime: normalizeTime_(row[3]),
+      endTime: normalizeTime_(row[4]),
+      active: isTrue_(row[5]),
+      createdAt: row[6] instanceof Date ? row[6].toISOString() : String(row[6])
+    });
+  }
+  var serialized = JSON.stringify(list);
+  if (serialized.length < 90000) cache.put(CACHE_KEYS.events, serialized, CACHE_SECONDS);
+  return list;
+}
+
+function findEvent_(eventId) {
+  var events = getEvents_();
+  for (var i = 0; i < events.length; i++) if (events[i].eventId === eventId) return events[i];
+  return null;
+}
+
+function findStudent_(studentId) {
+  var rows = readRows_(getSheet_('students'), 6);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) === studentId) return { studentId: studentId, fullName: String(rows[i][4]), adviser: String(rows[i][5]) };
+  }
+  return null;
+}
+
+function countAttendance_(eventId) {
+  var sheet = getSheet_('attendance');
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var ids = sheet.getRange(2, 5, last - 1, 1).getValues();
+  var n = 0;
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === eventId) n++;
+  return n;
+}
+
+function getSheet_(key) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS[key].name);
+  if (!sheet) throw new AppError('NOT_CONFIGURED', 'The spreadsheet is not set up yet. Run setup() in Apps Script.');
+  return sheet;
+}
+
+function readRows_(sheet, numCols) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, numCols).getValues();
+}
+
+/** Appends a row. formats: { columnNumber: numberFormat } applied before writing. */
+function appendRow_(sheet, values, formats) {
+  var row = sheet.getLastRow() + 1;
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 500);
+  if (formats) {
+    Object.keys(formats).forEach(function (col) { sheet.getRange(row, Number(col)).setNumberFormat(formats[col]); });
+  }
+  sheet.getRange(row, 1, 1, values.length).setValues([values.map(safeCell_)]);
+  return row;
+}
+
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) {
+    throw new AppError('BUSY', 'The server is busy. Please try again in a few seconds.');
+  }
+  try {
+    return fn();
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+}
+
+function clearCaches_() {
+  CacheService.getScriptCache().removeAll([CACHE_KEYS.advisers, CACHE_KEYS.events]);
+}
+
+// ============================================================================
+// QR signing
+// ============================================================================
+
+var qrSecretMemo_ = null;
+function getQrSecret_() {
+  if (qrSecretMemo_) return qrSecretMemo_;
+  var secret = PropertiesService.getScriptProperties().getProperty('QR_SECRET');
+  if (!secret) throw new AppError('NOT_CONFIGURED', 'QR_SECRET is missing. Run setup() in Apps Script.');
+  qrSecretMemo_ = secret;
+  return secret;
+}
+
+function currentPeriod_() {
+  return Math.floor(Date.now() / 1000 / PERIOD_SECONDS);
+}
+
+/** HMAC-SHA256("eventId|period"), base64url, first 16 characters. */
+function sign_(eventId, period) {
+  var bytes = Utilities.computeHmacSha256Signature(eventId + '|' + period, getQrSecret_(), Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').substring(0, 16);
+}
+
+/** "ATT|<eventId>|<period>|<signature>" -> object, or null if malformed. */
+function parseQr_(qr) {
+  var m = /^ATT\|([A-Za-z0-9_-]{1,40})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
+  if (!m) return null;
+  return { eventId: m[1], period: Number(m[2]), signature: m[3] };
+}
+
+// ============================================================================
+// Validation & sanitizing
+// ============================================================================
+
+function AppError(code, message) {
+  this.code = code;
+  this.message = message;
+}
+AppError.prototype = Object.create(Error.prototype);
+AppError.prototype.constructor = AppError;
+
+function requireString_(value, field, maxLen, keepWhitespace) {
+  if (value === null || value === undefined) value = '';
+  if (typeof value !== 'string' && typeof value !== 'number') throw new AppError('VALIDATION', field + ' is invalid.');
+  var s = String(value);
+  if (!keepWhitespace) s = s.trim();
+  if (!s) throw new AppError('VALIDATION', field + ' is required.');
+  if (s.length > maxLen) throw new AppError('VALIDATION', field + ' is too long (max ' + maxLen + ' characters).');
+  return s;
+}
+
+function optionalString_(value, field, maxLen) {
+  if (value === null || value === undefined || value === '') return '';
+  return requireString_(value, field, maxLen);
+}
+
+function requireId_(value, field) {
+  var s = requireString_(value, field, 64);
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(s)) throw new AppError('VALIDATION', field + ' is invalid.');
+  return s;
+}
+
+function requireEventId_(value) {
+  var s = requireString_(value, 'Event ID', 40);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(s)) throw new AppError('VALIDATION', 'Event ID is invalid.');
+  return s;
+}
+
+/** Collapse whitespace and drop control characters. */
+function cleanText_(s) {
+  return String(s).replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Prevent formula injection: values starting with = + - @ (or tab/CR) are stored as text. */
+function safeCell_(value) {
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(value)) return "'" + value;
+  return value;
+}
+
+function isTrue_(v) {
+  return v === true || String(v).toUpperCase() === 'TRUE';
+}
+
+function isValidDate_(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+function normalizeTime_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'HH:mm');
+  var m = /^(\d{1,2}):(\d{2})/.exec(String(v).trim());
+  return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : String(v);
+}
+
+// ---- Names (keep in sync with src/lib/name.ts) ----
+
+function cleanName_(s) {
+  return String(s)
+    .replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s.'-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[.'\-\s]+/, '')
+    .replace(/[\s'-]+$/, '');
+}
+
+function properCase_(s) {
+  return cleanName_(s)
+    .toLowerCase()
+    .replace(/(^|[\s\-'.])([a-zà-öø-ÿ])/g, function (m, sep, ch) { return sep + ch.toUpperCase(); });
+}
+
+function cleanInitial_(s) {
+  return cleanName_(s).replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '').substring(0, 1).toUpperCase();
+}
+
+/** "DELA CRUZ, Juan D." */
+function buildFullName_(lastName, firstName, mi) {
+  return lastName.toUpperCase() + ', ' + firstName + (mi ? ' ' + mi + '.' : '');
+}
+
+// ============================================================================
+// Small utilities
+// ============================================================================
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function formatManila_(date, pattern) {
+  return Utilities.formatDate(date, TZ, pattern);
+}
+
+function to12h_(hhmm) {
+  var m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!m) return hhmm;
+  var h = Number(m[1]);
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+
+/** Constant-time string comparison. */
+function safeEqual_(a, b) {
+  a = String(a);
+  b = String(b);
+  var diff = a.length ^ b.length;
+  for (var i = 0; i < Math.max(a.length, b.length); i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+/** Cryptographically random hex string (from Apps Script UUIDs, which use a secure RNG). */
+function randomHex_(length) {
+  var out = '';
+  while (out.length < length) out += Utilities.getUuid().replace(/-/g, '');
+  return out.substring(0, length).toLowerCase();
+}

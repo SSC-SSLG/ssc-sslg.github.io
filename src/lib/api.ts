@@ -1,0 +1,209 @@
+// Typed client for the Google Apps Script backend.
+// Requests are sent as text/plain so the browser does not do a CORS preflight
+// (Apps Script cannot answer OPTIONS requests).
+
+const API_URL = (import.meta.env.VITE_API_URL ?? '').trim()
+const DEFAULT_TIMEOUT_MS = 20_000
+
+// ---------- Types ----------
+
+export type Student = {
+  studentId: string
+  lastName: string
+  firstName: string
+  mi: string
+  fullName: string
+  adviser: string
+  existing: boolean
+}
+
+export type TimeInResult = {
+  fullName: string
+  adviser: string
+  eventName: string
+  /** e.g. "8:14 AM" (Asia/Manila) */
+  timeIn: string
+  /** e.g. "12/11/2026 08:14:03 AM" */
+  timeInFull: string
+}
+
+export type EventItem = {
+  eventId: string
+  name: string
+  /** YYYY-MM-DD */
+  date: string
+  /** HH:mm (24h, Manila) */
+  startTime: string
+  endTime: string
+  active: boolean
+  createdAt: string
+}
+
+export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime'>
+
+export type QrToken = {
+  qr: string
+  period: number
+  secondsLeft: number
+  periodSeconds: number
+  eventName: string
+  active: boolean
+  date: string
+  startTime: string
+  endTime: string
+  count: number
+}
+
+export type AttendanceRow = {
+  fullName: string
+  adviser: string
+  timeIn: string
+  timeInFull: string
+  studentId: string
+}
+
+export type AttendanceData = {
+  event: EventItem
+  count: number
+  rows: AttendanceRow[]
+  sheetUrl: string
+}
+
+export type LoginResult = { token: string; expiresAt: number }
+
+// ---------- Errors ----------
+
+export class ApiError extends Error {
+  readonly code: string
+  constructor(message: string, code: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+  }
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.message
+  if (err instanceof Error) return err.message
+  return 'Something went wrong. Please try again.'
+}
+
+// ---------- Admin session (sessionStorage: cleared when the tab closes) ----------
+
+const TOKEN_KEY = 'qr-att.adminToken'
+export const ADMIN_SESSION_EVENT = 'qr-att:admin-session'
+
+export const adminSession = {
+  get(): string | null {
+    try {
+      return window.sessionStorage.getItem(TOKEN_KEY)
+    } catch {
+      return null
+    }
+  },
+  set(token: string) {
+    try {
+      window.sessionStorage.setItem(TOKEN_KEY, token)
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event(ADMIN_SESSION_EVENT))
+  },
+  clear() {
+    try {
+      window.sessionStorage.removeItem(TOKEN_KEY)
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event(ADMIN_SESSION_EVENT))
+  },
+}
+
+// ---------- Core request ----------
+
+type RequestOptions = { admin?: boolean; timeoutMs?: number }
+
+type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: string; code: string }
+
+async function request<T>(action: string, params: Record<string, unknown> = {}, opts: RequestOptions = {}): Promise<T> {
+  if (!API_URL) {
+    throw new ApiError('The app is not configured yet (VITE_API_URL is missing).', 'CONFIG')
+  }
+
+  const body: Record<string, unknown> = { ...params, action }
+  if (opts.admin) {
+    const token = adminSession.get()
+    if (!token) {
+      adminSession.clear()
+      throw new ApiError('Please log in again.', 'UNAUTHORIZED')
+    }
+    body.token = token
+  }
+
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+
+  let json: ApiResponse<T>
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: 'follow',
+      cache: 'no-store',
+      credentials: 'omit',
+    })
+    if (!res.ok) throw new ApiError(`Server error (${res.status}). Please try again.`, 'HTTP_ERROR')
+    try {
+      json = (await res.json()) as ApiResponse<T>
+    } catch {
+      throw new ApiError('Unexpected response from the server. Please try again.', 'BAD_RESPONSE')
+    }
+  } catch (err) {
+    if (err instanceof ApiError) throw err
+    if (controller.signal.aborted) {
+      throw new ApiError('The server took too long to answer. Check your connection and try again.', 'TIMEOUT')
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new ApiError('You are offline. Connect to the internet and try again.', 'OFFLINE')
+    }
+    throw new ApiError("Can't reach the server. Check your internet connection and try again.", 'NETWORK')
+  } finally {
+    window.clearTimeout(timer)
+  }
+
+  if (!json || typeof json !== 'object' || typeof json.ok !== 'boolean') {
+    throw new ApiError('Unexpected response from the server. Please try again.', 'BAD_RESPONSE')
+  }
+  if (!json.ok) {
+    if (json.code === 'UNAUTHORIZED' && opts.admin) adminSession.clear()
+    throw new ApiError(json.error || 'Request failed.', json.code || 'ERROR')
+  }
+  return json.data
+}
+
+// ---------- Public actions ----------
+
+export const api = {
+  getAdvisers: () => request<string[]>('getAdvisers'),
+
+  register: (p: { lastName: string; firstName: string; mi: string; adviser: string; deviceId: string }) =>
+    request<Student>('register', p, { timeoutMs: 30_000 }),
+
+  timeIn: (p: { qr: string; studentId: string; deviceId: string }) =>
+    request<TimeInResult>('timeIn', p, { timeoutMs: 30_000 }),
+
+  // ---------- Admin actions ----------
+
+  adminLogin: (password: string) => request<LoginResult>('adminLogin', { password }),
+  adminLogout: () => request<null>('adminLogout', {}, { admin: true }),
+  addAdviser: (name: string) => request<string[]>('addAdviser', { name }, { admin: true }),
+  removeAdviser: (name: string) => request<string[]>('removeAdviser', { name }, { admin: true }),
+  getEvents: () => request<EventItem[]>('getEvents', {}, { admin: true }),
+  createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
+  setEventActive: (eventId: string, active: boolean) =>
+    request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
+  getQrToken: (eventId: string) => request<QrToken>('getQrToken', { eventId }, { admin: true, timeoutMs: 15_000 }),
+  getAttendance: (eventId: string) => request<AttendanceData>('getAttendance', { eventId }, { admin: true }),
+}
