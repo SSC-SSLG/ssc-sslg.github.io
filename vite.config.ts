@@ -3,9 +3,9 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
-  // ⚠️ CHANGE THIS to your GitHub repository name, with slashes on both sides.
-  // Example: if your repo is github.com/you/school-attendance, use '/school-attendance/'.
-  base: '/qr-attendance/',
+  // Served from the root of https://ssc-sslg.github.io/ (repo SSC-SSLG/ssc-sslg.github.io).
+  // If you move it to a repo with any other name, set this to '/<repo-name>/'.
+  base: '/',
   plugins: [react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
