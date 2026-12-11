@@ -54,7 +54,7 @@ export default function StudentsPage() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Input placeholder="Search name, year, section or adviser" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input placeholder="Search name, section, adviser" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -73,8 +73,8 @@ export default function StudentsPage() {
             </p>
             <ul className="divide-y rounded-md border bg-background">
               {shown.map((s) => (
-                <li key={s.studentId} className="flex items-center justify-between gap-2 py-1 pl-4 pr-1">
-                  <div className="min-w-0">
+                <li key={s.studentId} className="flex items-center justify-between gap-2 py-3 pl-4 pr-2">
+                  <div className="min-w-0 flex-1">
                     <p className="break-words font-medium">{s.fullName}</p>
                     {s.grade && (
                       <>
@@ -84,7 +84,7 @@ export default function StudentsPage() {
                         <p className="text-sm text-muted-foreground">Adviser: {s.adviser}</p>
                       </>
                     )}
-                    <p className="text-xs text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Registered {s.registeredAt}
                       {!s.hasPhone && ' · no phone linked'}
                     </p>

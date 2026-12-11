@@ -22,9 +22,11 @@ export default function AdminShell() {
   return (
     <div className="min-h-dvh bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2">
-          <span className="mr-2 hidden font-bold sm:inline">QR Attendance</span>
-          <nav className="flex flex-1 gap-1 overflow-x-auto">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 px-4 py-2">
+          <span className="mr-auto font-bold sm:mr-2">QR Attendance</span>
+          {/* Phones: nav gets its own full-width row so links never clip. Staff have only Events, so no nav. */}
+          {(links.length > 1 || sheetUrl) && (
+          <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto sm:flex-1">
             {links.map((l) => (
               <NavLink
                 key={l.to}
@@ -50,6 +52,7 @@ export default function AdminShell() {
               </a>
             )}
           </nav>
+          )}
           <span className="whitespace-nowrap rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
             {isSuper ? 'Super admin' : 'Staff'}
           </span>

@@ -243,11 +243,48 @@ export default function EventsPage() {
             ) : (
               <div
                 key={ev.eventId}
-                className="flex flex-col gap-3 rounded-md border bg-background p-4 md:flex-row md:items-center"
+                className="flex flex-col gap-4 rounded-md border bg-background p-4"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold">{ev.name}</p>
+                {/* Details, with Edit/Delete tucked top-right so they don't crowd the run buttons */}
+                <div className="space-y-1">
+                  <div className="flex items-start gap-2">
+                    <p className="min-w-0 flex-1 break-words pt-1 font-semibold leading-snug">
+                      {ev.name}
+                    </p>
+                    {isSuper && (
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Edit ${ev.name}`}
+                          onClick={() => {
+                            setEditError("");
+                            setEditing({
+                              eventId: ev.eventId,
+                              values: pickEvent(ev),
+                            });
+                          }}
+                        >
+                          <Pencil />{" "}
+                          <span className="hidden sm:inline">Edit</span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${ev.name}`}
+                          disabled={!!deleting}
+                          onClick={() => void remove(ev)}
+                        >
+                          {deleting === ev.eventId ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <Trash2 className="text-destructive" />
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
                     <Badge variant={ev.active ? "success" : "muted"}>
                       {ev.active ? "Active" : "Inactive"}
                     </Badge>
@@ -260,93 +297,62 @@ export default function EventsPage() {
                     {to12h(ev.endTime)}
                   </p>
                   {ev.requirements && (
-                    <p className="mt-1 text-sm">
-                      Requirements: {ev.requirements}
+                    <p className="text-sm">
+                      <span className="font-medium">Requirements:</span>{" "}
+                      {ev.requirements}
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {isSuper && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={toggling === ev.eventId}
-                        onClick={() => void toggle(ev)}
-                      >
-                        {toggling === ev.eventId && (
-                          <Loader2 className="animate-spin" />
-                        )}
-                        {ev.active ? "Deactivate" : "Activate"}
-                      </Button>
-                      <Button
-                        variant={ev.timeOutOpen ? "outline" : "default"}
-                        size="sm"
-                        disabled={toggling === ev.eventId + ":out"}
-                        onClick={() => void toggleTimeOut(ev)}
-                      >
-                        {toggling === ev.eventId + ":out" && (
-                          <Loader2 className="animate-spin" />
-                        )}
-                        {ev.timeOutOpen ? "Close Time Out" : "Open Time Out"}
-                      </Button>
-                    </>
-                  )}
+
+                {/* Run the event */}
+                <div className="grid gap-2 sm:grid-cols-3">
                   <Link
                     to={`/admin/display/${encodeURIComponent(ev.eventId)}`}
-                    className={buttonVariants({ size: "sm" })}
+                    className={buttonVariants()}
                   >
                     <QrCode /> Time In QR
                   </Link>
                   <Link
                     to={`/admin/display/${encodeURIComponent(ev.eventId)}?kind=out`}
-                    className={buttonVariants({
-                      size: "sm",
-                      variant: "secondary",
-                    })}
+                    className={buttonVariants({ variant: "secondary" })}
                   >
                     <QrCode /> Time Out QR
                   </Link>
                   <Link
                     to={`/admin/scan/${encodeURIComponent(ev.eventId)}`}
-                    className={buttonVariants({
-                      size: "sm",
-                      variant: "outline",
-                    })}
+                    className={buttonVariants({ variant: "outline" })}
                   >
                     <ScanLine /> Scan students
                   </Link>
-                  {isSuper && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setEditError("");
-                          setEditing({
-                            eventId: ev.eventId,
-                            values: pickEvent(ev),
-                          });
-                        }}
-                      >
-                        <Pencil /> Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Delete ${ev.name}`}
-                        disabled={!!deleting}
-                        onClick={() => void remove(ev)}
-                      >
-                        {deleting === ev.eventId ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <Trash2 className="text-destructive" />
-                        )}
-                      </Button>
-                    </>
-                  )}
                 </div>
+
+                {/* Super admin switches */}
+                {isSuper && (
+                  <div className="grid grid-cols-2 gap-2 border-t pt-4 sm:flex">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={toggling === ev.eventId}
+                      onClick={() => void toggle(ev)}
+                    >
+                      {toggling === ev.eventId && (
+                        <Loader2 className="animate-spin" />
+                      )}
+                      {ev.active ? "Deactivate" : "Activate"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={toggling === ev.eventId + ":out"}
+                      onClick={() => void toggleTimeOut(ev)}
+                    >
+                      {toggling === ev.eventId + ":out" && (
+                        <Loader2 className="animate-spin" />
+                      )}
+                      {ev.timeOutOpen ? "Close Time Out" : "Open Time Out"}
+                    </Button>
+                  </div>
+                )}
               </div>
             ),
           )}
