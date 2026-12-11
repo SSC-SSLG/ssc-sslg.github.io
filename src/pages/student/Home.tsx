@@ -98,9 +98,12 @@ export default function Home({
             {profile.fullName}
           </p>
           {profile.grade && (
-            <p className="text-sm text-muted-foreground">
-              {yearLevel(profile.grade)} · {profile.section} · {profile.adviser}
-            </p>
+            <>
+              <p className="text-sm text-muted-foreground">
+                {yearLevel(profile.grade)} · {profile.section}
+              </p>
+              <p className="text-sm text-muted-foreground">Adviser: {profile.adviser}</p>
+            </>
           )}
         </div>
       </section>
