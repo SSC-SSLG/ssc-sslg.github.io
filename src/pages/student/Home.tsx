@@ -46,6 +46,7 @@ export default function Home({
   const [records, setRecords] = useState<StatusRecord[] | null>(null);
   const [openEvent, setOpenEvent] = useState(false);
   const [requirements, setRequirements] = useState<StudentStatus["requirements"]>([]);
+  const [openEvents, setOpenEvents] = useState<string[]>([]);
   const [showRequirements, setShowRequirements] = useState(false);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -61,6 +62,7 @@ export default function Home({
       setRecords(s.records);
       setOpenEvent(s.canTimeIn);
       setRequirements(s.requirements ?? []);
+      setOpenEvents(s.openEvents ?? []);
     } catch (err) {
       if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
         setNotFound(true);
@@ -82,6 +84,7 @@ export default function Home({
       setRecords(s.records);
       setOpenEvent(s.canTimeIn);
       setRequirements(s.requirements ?? []);
+      setOpenEvents(s.openEvents ?? []);
     } catch (err) {
       // The account was deleted while the app was open.
       if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
@@ -209,14 +212,20 @@ export default function Home({
             onClick={() =>
               requirements.length ? setShowRequirements(true) : onScan("in")
             }
-            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
+            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 py-4 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
           >
             <LogIn className="h-10 w-10 shrink-0" strokeWidth={2.5} />
             <span>
               <span className="block text-3xl font-extrabold">Time In</span>
-              <span className="block text-base opacity-90">
-                When you arrive at the event
-              </span>
+              {openEvents.length > 0 ? (
+                <span className="block break-words text-lg font-semibold">
+                  {openEvents.join(" · ")}
+                </span>
+              ) : (
+                <span className="block text-base opacity-90">
+                  When you arrive at the event
+                </span>
+              )}
             </span>
           </button>
         )}

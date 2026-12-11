@@ -85,6 +85,8 @@ export type StudentStatus = {
   records: StatusRecord[]
   /** An event open today that this student hasn't timed into yet. */
   canTimeIn: boolean
+  /** Names of those events (for the Time In button). */
+  openEvents?: string[]
   /** Requirements of those open events (only events that have some). */
   requirements: { eventName: string; text: string }[]
 }

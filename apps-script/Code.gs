@@ -430,7 +430,8 @@ function actionGetStatus_(req) {
   var requirements = open
     .filter(function (id) { return todays[id].requirements; })
     .map(function (id) { return { eventName: todays[id].name, text: todays[id].requirements }; });
-  return { today: today, records: records, canTimeIn: open.length > 0, requirements: requirements };
+  var openEvents = open.map(function (id) { return todays[id].name; });
+  return { today: today, records: records, canTimeIn: open.length > 0, openEvents: openEvents, requirements: requirements };
 }
 
 /** Date cell -> "8:14 AM"; anything else as text. */
