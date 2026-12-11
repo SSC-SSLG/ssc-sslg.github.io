@@ -17,6 +17,8 @@ export default function QrDisplay() {
   const [images, setImages] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [fatal, setFatal] = useState('')
+  // Time Out QR asked for while the super admin hasn't opened Time Out.
+  const [closed, setClosed] = useState('')
   const [now, setNow] = useState(() => Date.now())
   // Server clock minus this device's clock (ms), from the fastest round trip so far.
   const offset = useRef(0)
@@ -29,6 +31,7 @@ export default function QrDisplay() {
     // Switching between Time In and Time Out: drop the old code at once.
     setImages({})
     setToken(null)
+    setClosed('')
 
     const load = async () => {
       let failed = false
@@ -54,6 +57,7 @@ export default function QrDisplay() {
         setImages(urls)
         setToken(t)
         setError('')
+        setClosed('')
       } catch (err) {
         if (cancelled) return
         failed = true
@@ -61,7 +65,12 @@ export default function QrDisplay() {
           setFatal(err.message)
           return
         }
-        setError(errorMessage(err))
+        if (err instanceof ApiError && err.code === 'TIME_OUT_CLOSED') {
+          // Keep checking, so the code appears as soon as Time Out is opened.
+          setClosed(err.message)
+          setToken(null)
+          setError('')
+        } else setError(errorMessage(err))
       }
       if (cancelled) return
       const serverNow = Date.now() + offset.current
@@ -171,7 +180,13 @@ export default function QrDisplay() {
 
       <div className="flex flex-1 flex-col items-center justify-center gap-8 p-6 lg:flex-row lg:gap-16">
         <div className="relative flex aspect-square w-[min(85vw,72vh)] items-center justify-center">
-          {img && !stale ? (
+          {closed ? (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl bg-amber-50 p-6 text-center text-amber-900">
+              <AlertTriangle className="h-12 w-12" />
+              <p className="text-2xl font-bold">{closed}</p>
+              <p className="text-lg">This screen shows the Time Out QR as soon as the super admin opens Time Out.</p>
+            </div>
+          ) : img && !stale ? (
             <img src={img} alt={kind === 'in' ? 'Time In QR code' : 'Time Out QR code'} className="h-full w-full [image-rendering:pixelated]" />
           ) : (
             <div className="flex h-full w-full items-center justify-center rounded-xl bg-slate-100 text-xl text-slate-500">

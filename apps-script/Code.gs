@@ -38,8 +38,8 @@ var SHEETS = {
   },
   events: {
     name: 'Events',
-    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At', 'Requirements'],
-    widths: [130, 260, 110, 90, 90, 70, 200, 320]
+    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At', 'Requirements', 'Time Out Open'],
+    widths: [130, 260, 110, 90, 90, 70, 200, 320, 110]
   }
 };
 
@@ -132,8 +132,12 @@ var ADMIN_ACTIONS = {
   getSheetUrl: actionGetSheetUrl_,
   getStudents: actionGetStudents_,
   staffScan: actionStaffScan_,
-  deleteStudent: actionDeleteStudent_
+  deleteStudent: actionDeleteStudent_,
+  setTimeOutOpen: actionSetTimeOutOpen_
 };
+
+// Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
+var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true };
 
 function doPost(e) {
   try {
@@ -155,7 +159,10 @@ function doPost(e) {
       return json_({ ok: true, data: PUBLIC_ACTIONS[action](req) });
     }
     if (Object.prototype.hasOwnProperty.call(ADMIN_ACTIONS, action)) {
-      requireSession_(req.token);
+      var role = requireSession_(req.token);
+      if (role !== 'super' && !STAFF_ACTIONS[action]) {
+        throw new AppError('FORBIDDEN', 'Only the super admin can do this.');
+      }
       return json_({ ok: true, data: ADMIN_ACTIONS[action](req) });
     }
     throw new AppError('UNKNOWN_ACTION', 'Unknown action.');
@@ -341,6 +348,7 @@ function timeOut_(s) {
 
   if (s.today < event.date) throw new AppError('NOT_OPEN', 'This event has not started yet.');
   if (s.today > event.date) throw new AppError('EVENT_CLOSED', 'Time-out is closed for this event');
+  if (!event.timeOutOpen) throw new AppError('TIME_OUT_CLOSED', "It's not yet time to time out.");
 
   return withLock_(function () {
     var sheet = getSheet_('attendance');
@@ -418,6 +426,7 @@ function actionGetStatus_(req) {
       eventId: event.eventId,
       eventName: event.name,
       active: event.active,
+      timeOutOpen: event.timeOutOpen,
       timeIn: shortTime_(row[2]),
       timeOut: hasOut ? shortTime_(row[7]) : ''
     });
@@ -445,18 +454,24 @@ function shortTime_(v) {
 
 function actionAdminLogin_(req) {
   var password = requireString_(req.password, 'Password', LIMITS.password, true);
-  var expected = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
-  if (!expected) {
+  var props = PropertiesService.getScriptProperties();
+  var staffPassword = props.getProperty('ADMIN_PASSWORD');
+  var superPassword = props.getProperty('SUPER_ADMIN_PASSWORD');
+  if (!staffPassword && !superPassword) {
     throw new AppError('NOT_CONFIGURED', 'Admin password is not set. Add ADMIN_PASSWORD in Script Properties.');
   }
-  if (!safeEqual_(password, expected)) {
+  var role = null;
+  if (superPassword && safeEqual_(password, superPassword)) role = 'super';
+  // Until a super admin password is set, ADMIN_PASSWORD keeps full access.
+  else if (staffPassword && safeEqual_(password, staffPassword)) role = superPassword ? 'staff' : 'super';
+  if (!role) {
     Utilities.sleep(1500); // slows down password guessing
     throw new AppError('BAD_PASSWORD', 'Wrong password.');
   }
   var token = randomHex_(64);
   var expiresAt = Date.now() + SESSION_HOURS * 3600 * 1000;
-  putSession_(token, expiresAt);
-  return { token: token, expiresAt: expiresAt };
+  putSession_(token, expiresAt, role);
+  return { token: token, expiresAt: expiresAt, role: role };
 }
 
 function actionAdminLogout_(req) {
@@ -466,10 +481,10 @@ function actionAdminLogout_(req) {
 
 // CacheService entries live at most 6 hours, so the session is re-saved while in use
 // (at most every 30 minutes) until its fixed 8-hour expiry.
-function putSession_(token, expiresAt) {
+function putSession_(token, expiresAt, role) {
   var ttl = Math.min(21600, Math.floor((expiresAt - Date.now()) / 1000));
   if (ttl <= 0) return;
-  CacheService.getScriptCache().put('sess_' + token, expiresAt + '|' + Date.now(), ttl);
+  CacheService.getScriptCache().put('sess_' + token, expiresAt + '|' + Date.now() + '|' + role, ttl);
 }
 
 function requireSession_(token) {
@@ -482,11 +497,14 @@ function requireSession_(token) {
   var parts = value.split('|');
   var expiresAt = Number(parts[0]);
   var savedAt = Number(parts[1]);
+  // Sessions from before roles existed count as staff, so they can't gain super powers.
+  var role = parts[2] === 'super' ? 'super' : 'staff';
   if (!expiresAt || Date.now() >= expiresAt) {
     cache.remove('sess_' + token);
     throw new AppError('UNAUTHORIZED', 'Your session has expired. Please log in again.');
   }
-  if (Date.now() - savedAt > 30 * 60 * 1000) putSession_(token, expiresAt);
+  if (Date.now() - savedAt > 30 * 60 * 1000) putSession_(token, expiresAt, role);
+  return role;
 }
 
 // ============================================================================
@@ -524,13 +542,13 @@ function actionCreateEvent_(req) {
   var event = {
     eventId: 'E' + randomHex_(10).toUpperCase(),
     name: name, date: date, startTime: startTime, endTime: endTime,
-    active: true, createdAt: new Date().toISOString(), requirements: requirements
+    active: true, createdAt: new Date().toISOString(), requirements: requirements, timeOutOpen: false
   };
   withLock_(function () {
     var sheet = getSheet_('events');
     ensureHeaders_(sheet, 'events');
     appendRow_(sheet,
-      [event.eventId, name, date, startTime, endTime, true, new Date(), requirements],
+      [event.eventId, name, date, startTime, endTime, true, new Date(), requirements, false],
       { 1: '@', 3: '@', 4: '@', 5: '@', 7: TIME_IN_FORMAT, 8: '@' });
   });
   CacheService.getScriptCache().remove(CACHE_KEYS.events);
@@ -551,6 +569,24 @@ function actionUpdateEvent_(req) {
         sheet.getRange(i + 2, 8).setNumberFormat('@').setValue(safeCell_(f.requirements));
         return true;
       }
+    }
+    return false;
+  });
+  if (!found) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+  CacheService.getScriptCache().remove(CACHE_KEYS.events);
+  return findEvent_(eventId);
+}
+
+/** Super admin opens or closes Time Out for an event. Closed by default. */
+function actionSetTimeOutOpen_(req) {
+  var eventId = requireEventId_(req.eventId);
+  if (typeof req.open !== 'boolean') throw new AppError('VALIDATION', 'open must be true or false.');
+  var found = withLock_(function () {
+    var sheet = getSheet_('events');
+    ensureHeaders_(sheet, 'events');
+    var rows = readRows_(sheet, 1);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === eventId) { sheet.getRange(i + 2, 9).setValue(req.open); return true; }
     }
     return false;
   });
@@ -599,6 +635,7 @@ function actionGetQrToken_(req) {
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
 
   var kind = requireKind_(req.kind);
+  if (kind === 'out' && !event.timeOutOpen) throw new AppError('TIME_OUT_CLOSED', "It's not yet time to time out.");
   var nowMs = Date.now();
   var nowSeconds = Math.floor(nowMs / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
@@ -749,7 +786,8 @@ function getEvents_() {
       endTime: normalizeTime_(row[4]),
       active: isTrue_(row[5]),
       createdAt: row[6] instanceof Date ? row[6].toISOString() : String(row[6]),
-      requirements: String(row[7] || '').trim()
+      requirements: String(row[7] || '').trim(),
+      timeOutOpen: isTrue_(row[8])
     });
   }
   var serialized = JSON.stringify(list);

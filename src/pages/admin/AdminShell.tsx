@@ -5,16 +5,14 @@ import { Button } from '@/components/ui/button'
 import { adminSession, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-const links = [
-  { to: '/admin/events', label: 'Events' },
-  { to: '/admin/students', label: 'Students' },
-]
-
 export default function AdminShell() {
+  const isSuper = adminSession.role() === 'super'
+  // Staff only run events: no Students page or sheet link.
+  const links = [{ to: '/admin/events', label: 'Events' }, ...(isSuper ? [{ to: '/admin/students', label: 'Students' }] : [])]
   const [sheetUrl, setSheetUrl] = useState('')
   useEffect(() => {
-    api.getSheetUrl().then(setSheetUrl, () => {})
-  }, [])
+    if (isSuper) api.getSheetUrl().then(setSheetUrl, () => {})
+  }, [isSuper])
 
   const logout = () => {
     void api.adminLogout().catch(() => {})
@@ -52,6 +50,9 @@ export default function AdminShell() {
               </a>
             )}
           </nav>
+          <span className="whitespace-nowrap rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+            {isSuper ? 'Super admin' : 'Staff'}
+          </span>
           <Button variant="ghost" size="sm" onClick={logout} aria-label="Log out">
             <LogOut /> <span className="hidden sm:inline">Log out</span>
           </Button>

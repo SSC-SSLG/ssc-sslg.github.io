@@ -12,7 +12,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api, errorMessage, type EventItem, type NewEvent } from "@/lib/api";
+import {
+  adminSession,
+  api,
+  errorMessage,
+  type EventItem,
+  type NewEvent,
+} from "@/lib/api";
 import { formatDate, manilaToday, to12h } from "@/lib/time";
 
 export default function EventsPage() {
@@ -29,6 +35,8 @@ export default function EventsPage() {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
   const [toggling, setToggling] = useState<string | null>(null);
+  // Staff only show QR codes and scan; the server enforces this too.
+  const isSuper = adminSession.role() === "super";
   const [deleting, setDeleting] = useState<string | null>(null);
   // The event being edited in place, with its unsaved values.
   const [editing, setEditing] = useState<{
@@ -110,6 +118,31 @@ export default function EventsPage() {
     }
   };
 
+  const toggleTimeOut = async (ev: EventItem) => {
+    const open = !ev.timeOutOpen;
+    if (
+      open &&
+      !window.confirm(
+        `Open Time Out for "${ev.name}"?\n\nStudents can time out as soon as it's open.`,
+      )
+    )
+      return;
+    setToggling(ev.eventId + ":out");
+    setListError("");
+    try {
+      const updated = await api.setTimeOutOpen(ev.eventId, open);
+      setEvents(
+        (prev) =>
+          prev?.map((x) => (x.eventId === updated.eventId ? updated : x)) ??
+          null,
+      );
+    } catch (err) {
+      setListError(errorMessage(err));
+    } finally {
+      setToggling(null);
+    }
+  };
+
   const toggle = async (ev: EventItem) => {
     setToggling(ev.eventId);
     setListError("");
@@ -129,33 +162,35 @@ export default function EventsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>New event</CardTitle>
-          <CardDescription>
-            Times are Philippine time (Asia/Manila). Students can only time in
-            inside this window.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={create} className="grid gap-4 sm:grid-cols-2">
-            <EventFields idPrefix="ev" value={draft} onChange={setDraft} />
-            {formError && (
-              <p className="text-sm text-destructive sm:col-span-2">
-                {formError}
-              </p>
-            )}
-            <Button
-              type="submit"
-              disabled={creating}
-              className="sm:col-span-2 sm:justify-self-start"
-            >
-              {creating ? <Loader2 className="animate-spin" /> : <Plus />}{" "}
-              Create event
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      {isSuper && (
+        <Card>
+          <CardHeader>
+            <CardTitle>New event</CardTitle>
+            <CardDescription>
+              Times are Philippine time (Asia/Manila). Students can only time in
+              inside this window.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={create} className="grid gap-4 sm:grid-cols-2">
+              <EventFields idPrefix="ev" value={draft} onChange={setDraft} />
+              {formError && (
+                <p className="text-sm text-destructive sm:col-span-2">
+                  {formError}
+                </p>
+              )}
+              <Button
+                type="submit"
+                disabled={creating}
+                className="sm:col-span-2 sm:justify-self-start"
+              >
+                {creating ? <Loader2 className="animate-spin" /> : <Plus />}{" "}
+                Create event
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -216,6 +251,9 @@ export default function EventsPage() {
                     <Badge variant={ev.active ? "success" : "muted"}>
                       {ev.active ? "Active" : "Inactive"}
                     </Badge>
+                    <Badge variant={ev.timeOutOpen ? "success" : "muted"}>
+                      Time Out {ev.timeOutOpen ? "open" : "closed"}
+                    </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {formatDate(ev.date)} · {to12h(ev.startTime)} –{" "}
@@ -228,17 +266,32 @@ export default function EventsPage() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={toggling === ev.eventId}
-                    onClick={() => void toggle(ev)}
-                  >
-                    {toggling === ev.eventId && (
-                      <Loader2 className="animate-spin" />
-                    )}
-                    {ev.active ? "Deactivate" : "Activate"}
-                  </Button>
+                  {isSuper && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={toggling === ev.eventId}
+                        onClick={() => void toggle(ev)}
+                      >
+                        {toggling === ev.eventId && (
+                          <Loader2 className="animate-spin" />
+                        )}
+                        {ev.active ? "Deactivate" : "Activate"}
+                      </Button>
+                      <Button
+                        variant={ev.timeOutOpen ? "outline" : "default"}
+                        size="sm"
+                        disabled={toggling === ev.eventId + ":out"}
+                        onClick={() => void toggleTimeOut(ev)}
+                      >
+                        {toggling === ev.eventId + ":out" && (
+                          <Loader2 className="animate-spin" />
+                        )}
+                        {ev.timeOutOpen ? "Close Time Out" : "Open Time Out"}
+                      </Button>
+                    </>
+                  )}
                   <Link
                     to={`/admin/display/${encodeURIComponent(ev.eventId)}`}
                     className={buttonVariants({ size: "sm" })}
@@ -263,32 +316,36 @@ export default function EventsPage() {
                   >
                     <ScanLine /> Scan students
                   </Link>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setEditError("");
-                      setEditing({
-                        eventId: ev.eventId,
-                        values: pickEvent(ev),
-                      });
-                    }}
-                  >
-                    <Pencil /> Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Delete ${ev.name}`}
-                    disabled={!!deleting}
-                    onClick={() => void remove(ev)}
-                  >
-                    {deleting === ev.eventId ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      <Trash2 className="text-destructive" />
-                    )}
-                  </Button>
+                  {isSuper && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setEditError("");
+                          setEditing({
+                            eventId: ev.eventId,
+                            values: pickEvent(ev),
+                          });
+                        }}
+                      >
+                        <Pencil /> Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${ev.name}`}
+                        disabled={!!deleting}
+                        onClick={() => void remove(ev)}
+                      >
+                        {deleting === ev.eventId ? (
+                          <Loader2 className="animate-spin" />
+                        ) : (
+                          <Trash2 className="text-destructive" />
+                        )}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             ),

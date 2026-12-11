@@ -17,8 +17,8 @@ export default function AdminLogin() {
     setLoading(true)
     setError('')
     try {
-      const { token } = await api.adminLogin(password)
-      adminSession.set(token)
+      const { token, role } = await api.adminLogin(password)
+      adminSession.set(token, role)
     } catch (err) {
       setError(errorMessage(err))
       setLoading(false)

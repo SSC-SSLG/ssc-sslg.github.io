@@ -45,7 +45,9 @@ export default function Home({
 }) {
   const [records, setRecords] = useState<StatusRecord[] | null>(null);
   const [openEvent, setOpenEvent] = useState(false);
-  const [requirements, setRequirements] = useState<StudentStatus["requirements"]>([]);
+  const [requirements, setRequirements] = useState<
+    StudentStatus["requirements"]
+  >([]);
   const [openEvents, setOpenEvents] = useState<string[]>([]);
   const [showRequirements, setShowRequirements] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +95,12 @@ export default function Home({
   }, [profile.studentId]);
 
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
-  const canTimeOut = !!records?.some((r) => r.active && !r.timeOut);
+  const canTimeOut = !!records?.some(
+    (r) => r.active && !r.timeOut && r.timeOutOpen,
+  );
+  // Timed in, but the super admin hasn't opened Time Out yet.
+  const waitingForTimeOut =
+    !canTimeOut && !!records?.some((r) => r.active && !r.timeOut);
   // Time In is hidden while timed in, and until the status has loaded so the button doesn't flicker.
   // Time In shows only when an event open today still needs this student's time-in (or if the check failed; the server still validates).
   const canTimeIn = !canTimeOut && (openEvent || !!error);
@@ -108,8 +115,8 @@ export default function Home({
         <UserX className="h-16 w-16 text-destructive" aria-hidden />
         <h1 className="text-2xl font-bold">Account not found</h1>
         <p className="text-base text-muted-foreground">
-          We couldn't find your registration. It may have been removed by
-          your organizer. Please register again to time in.
+          We couldn't find your registration. It may have been removed by your
+          organizer. Please register again to time in.
         </p>
         <Button size="lg" className="mt-2 w-full" onClick={onReset}>
           Register
@@ -137,7 +144,9 @@ export default function Home({
               <p className="text-sm text-muted-foreground">
                 {yearLevel(profile.grade)} · {profile.section}
               </p>
-              <p className="text-sm text-muted-foreground">Adviser: {profile.adviser}</p>
+              <p className="text-sm text-muted-foreground">
+                Adviser: {profile.adviser}
+              </p>
             </>
           )}
         </div>
@@ -204,7 +213,9 @@ export default function Home({
 
       {/* Actions */}
       <section className="mt-8 flex flex-1 flex-col gap-4">
-        {!done && <h1 className="text-2xl font-bold">What would you like to do?</h1>}
+        {!done && (
+          <h1 className="text-2xl font-bold">What would you like to do?</h1>
+        )}
 
         {canTimeIn && (
           <button
@@ -248,17 +259,23 @@ export default function Home({
 
         <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
-          {done
-            ? timedOut
-              ? "You've timed out. Time In will appear here if another event opens."
-              : "No event is open right now. Time In will appear here when one opens."
-            : canTimeOut
-              ? "Scan the Time Out QR code shown by your organizer."
-              : "Time Out appears here after you time in."}
+          {waitingForTimeOut && !canTimeIn
+            ? "You're timed in. Time Out will appear here when your organizer opens it."
+            : done
+              ? timedOut
+                ? "You've timed out. Time In will appear here if another event opens."
+                : "No event is open right now. Time In will appear here when one opens."
+              : canTimeOut
+                ? "Scan the Time Out QR code shown by your organizer."
+                : "Time Out appears here after you time in."}
         </p>
 
         {(canTimeIn || canTimeOut) && (
-          <Button variant="outline" className="mt-auto h-auto whitespace-normal py-3" onClick={onShowQr}>
+          <Button
+            variant="outline"
+            className="mt-auto h-auto whitespace-normal py-3"
+            onClick={onShowQr}
+          >
             <QrCode /> Camera not working? Show my QR to staff
           </Button>
         )}

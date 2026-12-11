@@ -29,8 +29,16 @@ Everything runs on free services: **GitHub Pages** (the website), **Google Apps 
 
 1. In the Apps Script editor, click the **gear icon (Project Settings)** on the left.
 2. Scroll down to **Script Properties** → **Add script property**.
-3. Property: `ADMIN_PASSWORD`. Value: a strong password (12+ characters). This is the password for the admin pages.
-4. Click **Save script properties**.
+3. Property: `ADMIN_PASSWORD`. Value: a strong password (12+ characters). This is the **staff** password.
+4. Add a second property: `SUPER_ADMIN_PASSWORD`, with a different strong password. Keep this one to yourself.
+5. Click **Save script properties**.
+
+| Login | Can do |
+|---|---|
+| `SUPER_ADMIN_PASSWORD` (super admin) | Everything: create, edit, delete and activate events, **open/close Time Out**, Students page, Google Sheet link, plus everything staff can do. |
+| `ADMIN_PASSWORD` (staff) | Run the event only: show the **Time In QR** / **Time Out QR** and **Scan students**. |
+
+Until `SUPER_ADMIN_PASSWORD` is set, `ADMIN_PASSWORD` has full (super admin) access.
 
 > The password lives only here, never in the website code. Don't add `QR_SECRET` yourself; the next step creates it.
 
@@ -118,7 +126,7 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue.
 4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register (name, year level, department - section, adviser), tap **Time In**, allow the camera, and point it at the QR.
 5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** tab of the Google Sheet.
-6. Back on the phone's home screen, **Time In** is gone and **Time Out** is shown. On the QR screen, switch to **Time Out QR** (button at the top), then tap **Time Out** on the phone and scan it. The two codes are different: scanning the wrong one is rejected.
+6. Back on the phone's home screen, **Time In** is gone. As super admin, tap **Open Time Out** on the event: **Time Out** appears on the phone (within 2 minutes, or right away after reopening the app). On the QR screen, switch to **Time Out QR** (button at the top), then tap **Time Out** on the phone and scan it. The two codes are different: scanning the wrong one is rejected.
 7. After timing out, the phone shows no buttons ("You've timed out").
 8. **Backup lane:** on a second phone logged in as admin, open **Scan students** on the event. On a registered student's phone, tap **Camera not working? Show my QR to staff** and scan that code with the staff phone.
 
@@ -150,10 +158,14 @@ Warnings students may see:
 
 ### Admins (`…/#/admin`)
 
+The header shows whether you're logged in as **Super admin** or **Staff**. Staff only see the event list with the QR and scan buttons.
+
+**Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen says **"It's not yet time to time out."** (and switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out will appear here when your organizer opens it". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
+
 | Page | What it does |
 |---|---|
-| **Events** | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students**, **Edit** (name, date, time window, requirements; past attendance rows keep the old name) and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
-| **Students** | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
+| **Events** (super admin) | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Open/Close Time Out**, **Time In QR**, **Time Out QR**, **Scan students**, **Edit** (name, date, time window, requirements; past attendance rows keep the old name) and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
+| **Students** (super admin) | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
 
 **Several screens at once:** you can open the same event's QR on 4 or more devices (log in on each). Every screen shows the same code and the same countdown, so students can scan whichever line is shortest. The live count on each screen includes scans from all screens.
@@ -166,7 +178,7 @@ Warnings students may see:
 |---|---|
 | **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section |
 | **Students** | Student ID, Last Name, First Name, MI, Full Name, Adviser, Device ID, Registered At, Year Level (1–5), Department - Section |
-| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements |
+| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements, Time Out Open |
 
 New columns were added at the end, so older rows keep their positions (their new columns are blank). Headers are added automatically.
 
@@ -205,5 +217,5 @@ New columns were added at the end, so older rows keep their positions (their new
   - in the **Students** sheet, **clear their Device ID cell**; their next registration on the new phone (same name, year level and section) binds to the same record.
 - **Deleting a student during an event:** if they already timed in and re-register on the same phone, they can't time in again for that event (the phone was already used). Delete accounts outside a running event.
 - **Deleting an event:** students scanning its QR get "Invalid QR code". Deactivate it instead if you only want to pause scanning.
-- **Changing the admin password:** edit `ADMIN_PASSWORD` in Script Properties. No redeploy is needed.
+- **Changing passwords:** edit `ADMIN_PASSWORD` (staff) or `SUPER_ADMIN_PASSWORD` in Script Properties. No redeploy is needed. People already logged in stay logged in until their 8-hour session ends.
 - **Forcing all QR codes to change** (e.g. if you think the secret leaked): delete `QR_SECRET` in Script Properties and run `setup()` again.

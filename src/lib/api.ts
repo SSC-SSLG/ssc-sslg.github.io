@@ -45,6 +45,8 @@ export type EventItem = {
   createdAt: string
   /** What students must bring, shown when they tap Time In. Empty if none. */
   requirements: string
+  /** Time Out is closed until the super admin opens it. */
+  timeOutOpen: boolean
 }
 
 export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime' | 'requirements'>
@@ -75,6 +77,8 @@ export type StatusRecord = {
   eventId: string
   eventName: string
   active: boolean
+  /** The super admin has opened Time Out for this event. */
+  timeOutOpen: boolean
   timeIn: string
   /** Empty until they time out. */
   timeOut: string
@@ -110,7 +114,9 @@ export type MyQr = { qr: string; secondsLeft: number; periodSeconds: number }
 /** Staff scan result: the usual scan result plus who was scanned. */
 export type StaffScanResult = ScanResult & { yearLevel: string; section: string }
 
-export type LoginResult = { token: string; expiresAt: number }
+export type AdminRole = 'super' | 'staff'
+
+export type LoginResult = { token: string; expiresAt: number; role: AdminRole }
 
 // ---------- Errors ----------
 
@@ -132,6 +138,7 @@ export function errorMessage(err: unknown): string {
 // ---------- Admin session (sessionStorage: cleared when the tab closes) ----------
 
 const TOKEN_KEY = 'qr-att.adminToken'
+const ROLE_KEY = 'qr-att.adminRole'
 export const ADMIN_SESSION_EVENT = 'qr-att:admin-session'
 
 export const adminSession = {
@@ -142,9 +149,18 @@ export const adminSession = {
       return null
     }
   },
-  set(token: string) {
+  /** Only decides what the admin pages show; the server checks the role on every request. */
+  role(): AdminRole {
+    try {
+      return window.sessionStorage.getItem(ROLE_KEY) === 'super' ? 'super' : 'staff'
+    } catch {
+      return 'staff'
+    }
+  },
+  set(token: string, role: AdminRole) {
     try {
       window.sessionStorage.setItem(TOKEN_KEY, token)
+      window.sessionStorage.setItem(ROLE_KEY, role)
     } catch {
       /* ignore */
     }
@@ -153,6 +169,7 @@ export const adminSession = {
   clear() {
     try {
       window.sessionStorage.removeItem(TOKEN_KEY)
+      window.sessionStorage.removeItem(ROLE_KEY)
     } catch {
       /* ignore */
     }
@@ -253,6 +270,8 @@ export const api = {
   setEventActive: (eventId: string, active: boolean) =>
     request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
   deleteEvent: (eventId: string) => request<null>('deleteEvent', { eventId }, { admin: true }),
+  setTimeOutOpen: (eventId: string, open: boolean) =>
+    request<EventItem>('setTimeOutOpen', { eventId, open }, { admin: true }),
   updateEvent: (eventId: string, e: NewEvent) => request<EventItem>('updateEvent', { ...e, eventId }, { admin: true }),
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
