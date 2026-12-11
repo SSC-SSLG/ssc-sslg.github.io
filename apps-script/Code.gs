@@ -635,15 +635,17 @@ function actionGetQrToken_(req) {
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
 
   var kind = requireKind_(req.kind);
-  if (kind === 'out' && !event.timeOutOpen) throw new AppError('TIME_OUT_CLOSED', "It's not yet time to time out.");
+  // Time Out not opened yet: no codes, but the event details still go to the screen.
+  var withCodes = kind === 'in' || event.timeOutOpen;
   var nowMs = Date.now();
   var nowSeconds = Math.floor(nowMs / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
   var counts = countAttendance_(eventId);
   return {
-    qr: buildQr_(eventId, period, kind),
+    qr: withCodes ? buildQr_(eventId, period, kind) : '',
     // Sent early so every screen can switch at the same instant; scans reject it until its period starts.
-    nextQr: buildQr_(eventId, period + 1, kind),
+    nextQr: withCodes ? buildQr_(eventId, period + 1, kind) : '',
+    timeOutOpen: event.timeOutOpen,
     serverTime: nowMs,
     kind: kind,
     period: period,

@@ -52,11 +52,13 @@ export type EventItem = {
 export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime' | 'requirements'>
 
 export type QrToken = {
+  /** Empty while Time Out is closed (Time Out screens only). */
   qr: string
   /** The code for period + 1, shown when that period starts. */
   nextQr: string
   /** Server clock (ms) when the token was made; used to sync every screen's countdown. */
   serverTime: number
+  timeOutOpen: boolean
   kind: ScanMode
   period: number
   secondsLeft: number

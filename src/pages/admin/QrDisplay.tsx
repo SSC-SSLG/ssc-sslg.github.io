@@ -17,8 +17,6 @@ export default function QrDisplay() {
   const [images, setImages] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [fatal, setFatal] = useState('')
-  // Time Out QR asked for while the super admin hasn't opened Time Out.
-  const [closed, setClosed] = useState('')
   const [now, setNow] = useState(() => Date.now())
   // Server clock minus this device's clock (ms), from the fastest round trip so far.
   const offset = useRef(0)
@@ -31,7 +29,6 @@ export default function QrDisplay() {
     // Switching between Time In and Time Out: drop the old code at once.
     setImages({})
     setToken(null)
-    setClosed('')
 
     const load = async () => {
       let failed = false
@@ -51,13 +48,12 @@ export default function QrDisplay() {
         }
         const urls: Record<string, string> = {}
         for (const qr of [t.qr, t.nextQr]) {
-          urls[qr] = await QRCode.toDataURL(qr, { errorCorrectionLevel: 'M', margin: 1, width: 900 })
+          if (qr) urls[qr] = await QRCode.toDataURL(qr, { errorCorrectionLevel: 'M', margin: 1, width: 900 })
         }
         if (cancelled) return
         setImages(urls)
         setToken(t)
         setError('')
-        setClosed('')
       } catch (err) {
         if (cancelled) return
         failed = true
@@ -65,12 +61,7 @@ export default function QrDisplay() {
           setFatal(err.message)
           return
         }
-        if (err instanceof ApiError && err.code === 'TIME_OUT_CLOSED') {
-          // Keep checking, so the code appears as soon as Time Out is opened.
-          setClosed(err.message)
-          setToken(null)
-          setError('')
-        } else setError(errorMessage(err))
+        setError(errorMessage(err))
       }
       if (cancelled) return
       const serverNow = Date.now() + offset.current
@@ -128,7 +119,7 @@ export default function QrDisplay() {
   const progress = msLeft / periodMs
 
   // No usable code (scans would be rejected): show why instead of the QR and its timer.
-  const pause = pauseReason(token, kind, closed, serverNow)
+  const pause = pauseReason(token, kind, serverNow)
   const paused = !!pause
 
   const goFullscreen = () => {
@@ -215,7 +206,7 @@ export default function QrDisplay() {
                 Time-in {to12h(token.startTime)} – {to12h(token.endTime)}
               </p>
             )}
-            {token && kind === 'out' && <p className="mt-2 text-xl text-slate-500">Scan when you leave</p>}
+            {token && kind === 'out' && !paused && <p className="mt-2 text-xl text-slate-500">Scan when you leave</p>}
           </div>
 
           <div className="flex items-center gap-8">
@@ -285,13 +276,12 @@ export function manilaParts(ms: number): { date: string; hhmm: string } {
 export function pauseReason(
   token: QrToken | null,
   kind: ScanMode,
-  closedMessage: string,
   serverNow: number,
 ): { title: string; body: string } | null {
-  if (closedMessage) {
-    return { title: closedMessage, body: "Time Out hasn't been opened for this event. Please contact your administrator." }
-  }
   if (!token) return null
+  if (kind === 'out' && !token.timeOutOpen) {
+    return { title: "It's not yet time to time out.", body: "Time Out hasn't been opened for this event. Please contact your administrator." }
+  }
   if (!token.active) return { title: 'This event is deactivated.', body: 'Scans are paused. Please contact your administrator.' }
   if (kind !== 'in') return null
   const { date, hhmm } = manilaParts(serverNow)
