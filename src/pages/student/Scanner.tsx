@@ -192,16 +192,9 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
       {/* Header */}
       <header className="shrink-0 bg-slate-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <p className="truncate text-lg font-bold leading-tight">{profile.fullName}</p>
-        <div className="flex items-center justify-between gap-3">
-          <p className="truncate text-sm text-slate-300">{profile.adviser}</p>
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="-mr-2 min-h-12 shrink-0 px-2 text-sm text-slate-300 underline underline-offset-2"
-          >
-            Not you? Re-register
-          </button>
-        </div>
+        {/* No "re-register" here: one phone belongs to one student. Only an organizer reset
+            (deleting the student in the Sheet) brings back the Register form, via STUDENT_NOT_FOUND. */}
+        <p className="truncate text-sm text-slate-300">{profile.adviser}</p>
       </header>
 
       {/* Camera */}

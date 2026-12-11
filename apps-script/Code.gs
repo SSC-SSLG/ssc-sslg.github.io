@@ -190,16 +190,33 @@ function actionRegister_(req) {
   var fullName = buildFullName_(lastName, firstName, mi);
   var key = (fullName + '|' + matchedAdviser).toUpperCase();
 
+  // One phone = one student, for good. A student who changes phones is reset by the organizer:
+  // clear their "Device ID" cell in the Students sheet (keeps their history), then they register on the new phone.
   return withLock_(function () {
     var sheet = getSheet_('students');
     var rows = readRows_(sheet, SHEETS.students.headers.length);
+    var toResult = function (row) {
+      return {
+        studentId: String(row[0]), lastName: String(row[1]), firstName: String(row[2]), mi: String(row[3]),
+        fullName: String(row[4]), adviser: String(row[5]), existing: true
+      };
+    };
+
+    // 1. This phone already belongs to a student: always give back that student.
+    for (var d = 0; d < rows.length; d++) {
+      if (String(rows[d][6]) === deviceId) return toResult(rows[d]);
+    }
+
+    // 2. This student is already registered: only allowed if the organizer has cleared their phone.
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
       if ((String(row[4]) + '|' + String(row[5])).toUpperCase() === key) {
-        return {
-          studentId: String(row[0]), lastName: String(row[1]), firstName: String(row[2]), mi: String(row[3]),
-          fullName: String(row[4]), adviser: String(row[5]), existing: true
-        };
+        if (String(row[6]).trim()) {
+          throw new AppError('ALREADY_REGISTERED',
+            'You are already registered on another phone. If you changed phones, ask your organizer to reset your registration.');
+        }
+        sheet.getRange(r + 2, 7).setNumberFormat('@').setValue(deviceId); // bind the new phone
+        return toResult(row);
       }
     }
 
@@ -249,6 +266,10 @@ function actionTimeIn_(req) {
   var student = findStudent_(studentId);
   if (!student) {
     throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
+  }
+  // 4b. Only the phone the student registered with can time them in.
+  if (student.deviceId !== deviceId) {
+    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
   }
 
   // 5-7 run under the lock so two requests can't both pass the duplicate checks.
@@ -530,9 +551,11 @@ function findEvent_(eventId) {
 }
 
 function findStudent_(studentId) {
-  var rows = readRows_(getSheet_('students'), 6);
+  var rows = readRows_(getSheet_('students'), 7);
   for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]) === studentId) return { studentId: studentId, fullName: String(rows[i][4]), adviser: String(rows[i][5]) };
+    if (String(rows[i][0]) === studentId) {
+      return { studentId: studentId, fullName: String(rows[i][4]), adviser: String(rows[i][5]), deviceId: String(rows[i][6]).trim() };
+    }
   }
   return null;
 }
