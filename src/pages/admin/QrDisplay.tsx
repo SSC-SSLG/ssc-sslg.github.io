@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { AlertTriangle, ArrowLeft, Maximize, WifiOff } from 'lucide-react'
-import { api, ApiError, errorMessage, type QrToken } from '@/lib/api'
+import { AlertTriangle, ArrowLeft, LogIn, LogOut, Maximize, WifiOff } from 'lucide-react'
+import { api, ApiError, errorMessage, type QrToken, type ScanMode } from '@/lib/api'
 import { to12h } from '@/lib/time'
+import { cn } from '@/lib/utils'
 
 const COUNT_REFRESH_MS = 10_000
 
 export default function QrDisplay() {
   const { eventId = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const kind: ScanMode = params.get('kind') === 'out' ? 'out' : 'in'
+  const setKind = (k: ScanMode) => setParams(k === 'out' ? { kind: 'out' } : {}, { replace: true })
   const [token, setToken] = useState<QrToken | null>(null)
   const [img, setImg] = useState('')
   const [error, setError] = useState('')
@@ -21,11 +25,15 @@ export default function QrDisplay() {
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
+    // Switching between Time In and Time Out: drop the old code at once.
+    lastQr.current = ''
+    setImg('')
+    setToken(null)
 
     const load = async () => {
       let failed = false
       try {
-        const t = await api.getQrToken(eventId)
+        const t = await api.getQrToken(eventId, kind)
         if (cancelled) return
         deadline.current = performance.now() + t.secondsLeft * 1000
         if (t.qr !== lastQr.current) {
@@ -56,7 +64,7 @@ export default function QrDisplay() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [eventId])
+  }, [eventId, kind])
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(performance.now()), 250)
@@ -117,10 +125,32 @@ export default function QrDisplay() {
         </button>
       </div>
 
+      {/* Which code is on screen. Kept visible so the organizer can switch at a glance. */}
+      <div className="flex justify-center pt-4">
+        <div role="tablist" aria-label="QR code type" className="inline-flex rounded-full border bg-slate-100 p-1">
+          {(['in', 'out'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={kind === k}
+              onClick={() => setKind(k)}
+              className={cn(
+                'flex h-12 items-center gap-2 rounded-full px-5 text-base font-semibold transition',
+                kind === k ? (k === 'in' ? 'bg-green-600 text-white' : 'bg-slate-900 text-white') : 'text-slate-600',
+              )}
+            >
+              {k === 'in' ? <LogIn className="h-5 w-5" /> : <LogOut className="h-5 w-5" />}
+              {k === 'in' ? 'Time In QR' : 'Time Out QR'}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex flex-1 flex-col items-center justify-center gap-8 p-6 lg:flex-row lg:gap-16">
         <div className="relative flex aspect-square w-[min(85vw,72vh)] items-center justify-center">
           {img && !stale ? (
-            <img src={img} alt="Attendance QR code" className="h-full w-full [image-rendering:pixelated]" />
+            <img src={img} alt={kind === 'in' ? 'Time In QR code' : 'Time Out QR code'} className="h-full w-full [image-rendering:pixelated]" />
           ) : (
             <div className="flex h-full w-full items-center justify-center rounded-xl bg-slate-100 text-xl text-slate-500">
               {stale ? 'Reconnecting…' : 'Loading QR…'}
@@ -130,24 +160,37 @@ export default function QrDisplay() {
 
         <div className="flex max-w-md flex-col items-center gap-6 text-center lg:items-start lg:text-left">
           <div>
-            <h1 className="text-4xl font-extrabold leading-tight lg:text-5xl">{token?.eventName ?? '…'}</h1>
-            {token && (
+            <p
+              className={cn(
+                'inline-block rounded-lg px-4 py-1 text-3xl font-black tracking-wide text-white lg:text-4xl',
+                kind === 'in' ? 'bg-green-600' : 'bg-slate-900',
+              )}
+            >
+              {kind === 'in' ? 'TIME IN' : 'TIME OUT'}
+            </p>
+            <h1 className="mt-3 text-4xl font-extrabold leading-tight lg:text-5xl">{token?.eventName ?? '…'}</h1>
+            {token && kind === 'in' && (
               <p className="mt-2 text-xl text-slate-500">
                 Time-in {to12h(token.startTime)} – {to12h(token.endTime)}
               </p>
             )}
+            {token && kind === 'out' && <p className="mt-2 text-xl text-slate-500">Scan when you leave</p>}
           </div>
 
           <div className="flex items-center gap-8">
             <div>
-              <p className="text-7xl font-black tabular-nums lg:text-8xl">{token?.count ?? '–'}</p>
-              <p className="text-xl text-slate-500">timed in</p>
+              <p className="text-7xl font-black tabular-nums lg:text-8xl">
+                {token ? (kind === 'in' ? token.count : (token.outCount ?? 0)) : '–'}
+              </p>
+              <p className="text-xl text-slate-500">
+                {kind === 'in' ? 'timed in' : `timed out${token ? ` of ${token.count}` : ''}`}
+              </p>
             </div>
             <Countdown seconds={secondsLeft} progress={progress} />
           </div>
 
           <p className="text-2xl">
-            Open the attendance app on your phone and <b>scan this code</b>.
+            Open the attendance app, tap <b>{kind === 'in' ? 'Time In' : 'Time Out'}</b> and <b>scan this code</b>.
           </p>
 
           {token && !token.active && (

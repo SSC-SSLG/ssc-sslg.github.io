@@ -73,44 +73,8 @@ export function saveProfile(profile: StudentProfile) {
 export function clearProfile() {
   try {
     window.localStorage.removeItem(PROFILE_KEY)
-    window.localStorage.removeItem(LAST_KEY)
   } catch {
     /* ignore */
   }
 }
 
-// ---- Last time-in / time-out on this phone (shown on the home screen) ----
-
-const LAST_KEY = 'qr-att.last.v1'
-
-export type LastActivity = {
-  mode: 'in' | 'out'
-  eventName: string
-  /** e.g. "8:14 AM" */
-  time: string
-  /** YYYY-MM-DD on the phone, to label it "Today" */
-  day: string
-}
-
-export function getLastActivity(): LastActivity | null {
-  const raw = read(LAST_KEY)
-  if (!raw) return null
-  try {
-    const a = JSON.parse(raw) as Partial<LastActivity>
-    if ((a.mode === 'in' || a.mode === 'out') && typeof a.eventName === 'string' && typeof a.time === 'string') {
-      return { mode: a.mode, eventName: a.eventName, time: a.time, day: a.day ?? '' }
-    }
-  } catch {
-    /* ignore */
-  }
-  return null
-}
-
-export function saveLastActivity(a: LastActivity) {
-  write(LAST_KEY, JSON.stringify(a))
-}
-
-/** Today's date on this phone as YYYY-MM-DD. */
-export function localDay(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}

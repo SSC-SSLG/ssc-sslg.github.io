@@ -124,7 +124,13 @@ export default function EventsPage() {
                   <Users /> Attendance
                 </Link>
                 <Link to={`/admin/display/${encodeURIComponent(ev.eventId)}`} className={buttonVariants({ size: 'sm' })}>
-                  <QrCode /> Show QR
+                  <QrCode /> Time In QR
+                </Link>
+                <Link
+                  to={`/admin/display/${encodeURIComponent(ev.eventId)}?kind=out`}
+                  className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+                >
+                  <QrCode /> Time Out QR
                 </Link>
               </div>
             </div>

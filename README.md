@@ -118,7 +118,7 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 1. **Admin:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/#/admin` and log in with your `ADMIN_PASSWORD`.
 2. **Advisers** tab → optionally add advisers. Students type their adviser's name; listed advisers appear as suggestions and keep spelling consistent.
 3. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
-4. Click **Show QR** on the event, then **Full screen**. This is what you project at the venue.
+4. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue. When it's time to leave, switch to **Time Out QR** (button at the top of the QR screen). The two codes are different: a Time In scan of the Time Out code is rejected, and vice versa.
 5. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register, allow the camera, and point it at the QR.
 6. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** sheet and the **Attendance** admin tab.
 7. Scan again: you should see **"Already timed in at …"**.

@@ -116,6 +116,7 @@ var PUBLIC_ACTIONS = {
   register: actionRegister_,
   timeIn: actionTimeIn_,
   timeOut: actionTimeOut_,
+  getStatus: actionGetStatus_,
   adminLogin: actionAdminLogin_
 };
 
@@ -237,15 +238,20 @@ function actionRegister_(req) {
  * Checks shared by time-in and time-out: the QR is genuine and fresh, the event is open,
  * and the student is registered on this phone.
  */
-function verifyScan_(req) {
+function verifyScan_(req, kind) {
   var qr = requireString_(req.qr, 'QR code', LIMITS.qr);
   var studentId = requireId_(req.studentId, 'Student ID');
   var deviceId = requireId_(req.deviceId, 'Device ID');
 
   // QR signature is valid and not expired.
   var parsed = parseQr_(qr);
-  if (!parsed || !safeEqual_(parsed.signature, sign_(parsed.eventId, parsed.period))) {
+  if (!parsed || !safeEqual_(parsed.signature, sign_(parsed.eventId, parsed.period, parsed.kind))) {
     throw new AppError('QR_INVALID', 'Invalid QR code');
+  }
+  if (parsed.kind !== kind) {
+    throw new AppError('QR_WRONG_KIND', kind === 'in'
+      ? 'This is the Time Out QR code. Scan the Time In QR code, or go back and tap Time Out.'
+      : 'This is the Time In QR code. Scan the Time Out QR code shown by your organizer.');
   }
   var nowPeriod = currentPeriod_();
   if (parsed.period !== nowPeriod && parsed.period !== nowPeriod - 1) {
@@ -274,7 +280,7 @@ function verifyScan_(req) {
 }
 
 function actionTimeIn_(req) {
-  var s = verifyScan_(req);
+  var s = verifyScan_(req, 'in');
   var event = s.event, student = s.student, studentId = s.studentId, deviceId = s.deviceId, now = s.now;
 
   // Current Manila time is within the time-in window.
@@ -323,7 +329,7 @@ function actionTimeIn_(req) {
 
 /** Time-out: any time after the student's time-in, on the event day, while the event is active. */
 function actionTimeOut_(req) {
-  var s = verifyScan_(req);
+  var s = verifyScan_(req, 'out');
   var event = s.event, student = s.student, studentId = s.studentId, now = s.now;
 
   if (s.today < event.date) throw new AppError('NOT_OPEN', 'This event has not started yet.');
@@ -361,6 +367,41 @@ function ensureTimeOutHeader_(sheet) {
     cell.setValue('Time Out').setFontWeight('bold').setBackground('#e8eaed');
     sheet.setColumnWidth(8, 200);
   }
+}
+
+/**
+ * The student's time-ins/outs for today's events, so the phone knows whether to offer Time Out.
+ * Read-only; requires the student's own phone.
+ */
+function actionGetStatus_(req) {
+  var studentId = requireId_(req.studentId, 'Student ID');
+  var deviceId = requireId_(req.deviceId, 'Device ID');
+  var student = findStudent_(studentId);
+  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
+  if (student.deviceId !== deviceId) {
+    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
+  }
+
+  var today = formatManila_(new Date(), 'yyyy-MM-dd');
+  var todays = {};
+  getEvents_().forEach(function (e) { if (e.date === today) todays[e.eventId] = e; });
+
+  var records = [];
+  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    var event = todays[String(row[4])];
+    if (!event || String(row[5]) !== studentId) continue;
+    var hasOut = row[7] !== '' && row[7] !== null;
+    records.push({
+      eventId: event.eventId,
+      eventName: event.name,
+      active: event.active,
+      timeIn: shortTime_(row[2]),
+      timeOut: hasOut ? shortTime_(row[7]) : ''
+    });
+  }
+  return { today: today, records: records };
 }
 
 /** Date cell -> "8:14 AM"; anything else as text. */
@@ -510,10 +551,13 @@ function actionGetQrToken_(req) {
   var event = findEvent_(eventId);
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
 
+  var kind = requireKind_(req.kind);
   var nowSeconds = Math.floor(Date.now() / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
+  var counts = countAttendance_(eventId);
   return {
-    qr: 'ATT|' + eventId + '|' + period + '|' + sign_(eventId, period),
+    qr: buildQr_(eventId, period, kind),
+    kind: kind,
     period: period,
     secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
     periodSeconds: PERIOD_SECONDS,
@@ -522,7 +566,8 @@ function actionGetQrToken_(req) {
     date: event.date,
     startTime: event.startTime,
     endTime: event.endTime,
-    count: countAttendance_(eventId)
+    count: counts.timedIn,
+    outCount: counts.timedOut
   };
 }
 
@@ -624,14 +669,16 @@ function findStudent_(studentId) {
   return null;
 }
 
+/** { timedIn, timedOut } for one event. */
 function countAttendance_(eventId) {
-  var sheet = getSheet_('attendance');
-  var last = sheet.getLastRow();
-  if (last < 2) return 0;
-  var ids = sheet.getRange(2, 5, last - 1, 1).getValues();
-  var n = 0;
-  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === eventId) n++;
-  return n;
+  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
+  var timedIn = 0, timedOut = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][4]) !== eventId) continue;
+    timedIn++;
+    if (rows[i][7] !== '' && rows[i][7] !== null) timedOut++;
+  }
+  return { timedIn: timedIn, timedOut: timedOut };
 }
 
 function getSheet_(key) {
@@ -691,17 +738,34 @@ function currentPeriod_() {
   return Math.floor(Date.now() / 1000 / PERIOD_SECONDS);
 }
 
-/** HMAC-SHA256("eventId|period"), base64url, first 16 characters. */
-function sign_(eventId, period) {
-  var bytes = Utilities.computeHmacSha256Signature(eventId + '|' + period, getQrSecret_(), Utilities.Charset.UTF_8);
+/** QR prefix for each kind. Time-in keeps the original "ATT" format. */
+var QR_PREFIX = { 'in': 'ATT', out: 'OUT' };
+
+/**
+ * HMAC-SHA256, base64url, first 16 characters. Time-in signs "eventId|period" (original format);
+ * time-out signs "eventId|period|OUT", so one can never be turned into the other.
+ */
+function sign_(eventId, period, kind) {
+  var payload = eventId + '|' + period + (kind === 'out' ? '|OUT' : '');
+  var bytes = Utilities.computeHmacSha256Signature(payload, getQrSecret_(), Utilities.Charset.UTF_8);
   return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').substring(0, 16);
 }
 
-/** "ATT|<eventId>|<period>|<signature>" -> object, or null if malformed. */
+function buildQr_(eventId, period, kind) {
+  return QR_PREFIX[kind] + '|' + eventId + '|' + period + '|' + sign_(eventId, period, kind);
+}
+
+/** "ATT|..." (time-in) or "OUT|..." (time-out) -> object, or null if malformed. */
 function parseQr_(qr) {
-  var m = /^ATT\|([A-Za-z0-9_-]{1,40})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
+  var m = /^(ATT|OUT)\|([A-Za-z0-9_-]{1,40})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
   if (!m) return null;
-  return { eventId: m[1], period: Number(m[2]), signature: m[3] };
+  return { kind: m[1] === 'OUT' ? 'out' : 'in', eventId: m[2], period: Number(m[3]), signature: m[4] };
+}
+
+function requireKind_(value) {
+  if (value === undefined || value === null || value === '') return 'in';
+  if (value !== 'in' && value !== 'out') throw new AppError('VALIDATION', 'kind must be "in" or "out".');
+  return value;
 }
 
 // ============================================================================

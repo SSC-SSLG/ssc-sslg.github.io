@@ -1,7 +1,8 @@
-import { CheckCircle2, LogIn, LogOut, QrCode } from 'lucide-react'
-import type { ScanMode } from '@/lib/api'
-import { localDay, type LastActivity, type StudentProfile } from '@/lib/storage'
-import { cn } from '@/lib/utils'
+import { useCallback, useEffect, useState } from 'react'
+import { CheckCircle2, Clock, Loader2, LogIn, LogOut, QrCode, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { api, ApiError, errorMessage, type ScanMode, type StatusRecord } from '@/lib/api'
+import { getDeviceId, type StudentProfile } from '@/lib/storage'
 
 function initials(fullName: string): string {
   // fullName is "DELA CRUZ, Juan D." -> "JD"
@@ -12,14 +13,36 @@ function initials(fullName: string): string {
 
 export default function Home({
   profile,
-  last,
   onScan,
+  onReset,
 }: {
   profile: StudentProfile
-  last: LastActivity | null
   onScan: (mode: ScanMode) => void
+  /** The organizer removed this student: go back to the Register form. */
+  onReset: () => void
 }) {
-  const lastIsToday = !!last && last.day === localDay()
+  const [records, setRecords] = useState<StatusRecord[] | null>(null)
+  const [error, setError] = useState('')
+  const [notFound, setNotFound] = useState(false)
+
+  const load = useCallback(async () => {
+    setError('')
+    setRecords(null)
+    try {
+      const s = await api.getStatus({ studentId: profile.studentId, deviceId: getDeviceId() })
+      setRecords(s.records)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'STUDENT_NOT_FOUND') setNotFound(true)
+      setError(errorMessage(err))
+    }
+  }, [profile.studentId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
+  const canTimeOut = !!records?.some((r) => r.active && !r.timeOut)
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -37,23 +60,47 @@ export default function Home({
         </div>
       </section>
 
-      {/* Last activity on this phone */}
-      {last && (
-        <section
-          className={cn(
-            'mt-4 flex items-center gap-3 rounded-xl px-4 py-3',
-            last.mode === 'in' ? 'bg-green-50 text-green-900' : 'bg-slate-100 text-slate-900',
-          )}
-        >
-          <CheckCircle2 className={cn('h-6 w-6 shrink-0', last.mode === 'in' ? 'text-green-600' : 'text-slate-500')} />
-          <div className="min-w-0 text-sm">
-            <p className="font-semibold">
-              {last.mode === 'in' ? 'Timed in' : 'Timed out'} {lastIsToday ? 'today' : ''} at {last.time}
-            </p>
-            <p className="truncate opacity-80">{last.eventName}</p>
+      {/* Today's attendance */}
+      <section className="mt-4 rounded-xl bg-slate-50 px-4 py-3" aria-live="polite">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Today</p>
+        {records === null && !error && (
+          <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Checking your attendance…
+          </p>
+        )}
+        {error && (
+          <div className="mt-1 text-sm">
+            <p className="text-destructive">{error}</p>
+            {notFound ? (
+              <Button variant="outline" size="sm" className="mt-2" onClick={onReset}>
+                Register again
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>
+                <RefreshCw /> Try again
+              </Button>
+            )}
           </div>
-        </section>
-      )}
+        )}
+        {records?.length === 0 && <p className="mt-1 text-sm text-muted-foreground">You haven't timed in today.</p>}
+        {records?.map((r) => (
+          <div key={r.eventId} className="mt-2 flex items-start gap-3">
+            {r.timeOut ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+            ) : (
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-green-600" />
+            )}
+            <div className="min-w-0 text-sm">
+              <p className="truncate font-semibold">{r.eventName}</p>
+              <p className="text-muted-foreground">
+                In <span className="font-medium text-foreground">{r.timeIn}</span>
+                {' · '}
+                Out {r.timeOut ? <span className="font-medium text-foreground">{r.timeOut}</span> : 'not yet'}
+              </p>
+            </div>
+          </div>
+        ))}
+      </section>
 
       {/* Actions */}
       <section className="mt-8 flex flex-1 flex-col gap-4">
@@ -71,20 +118,25 @@ export default function Home({
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onScan('out')}
-          className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
-        >
-          <LogOut className="h-10 w-10 shrink-0" strokeWidth={2.5} />
-          <span>
-            <span className="block text-3xl font-extrabold">Time Out</span>
-            <span className="block text-base opacity-90">When you leave the event</span>
-          </span>
-        </button>
+        {canTimeOut && (
+          <button
+            type="button"
+            onClick={() => onScan('out')}
+            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
+          >
+            <LogOut className="h-10 w-10 shrink-0" strokeWidth={2.5} />
+            <span>
+              <span className="block text-3xl font-extrabold">Time Out</span>
+              <span className="block text-base opacity-90">When you leave the event</span>
+            </span>
+          </button>
+        )}
 
-        <p className="mt-2 flex items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-          <QrCode className="h-4 w-4" /> Both open the camera. Scan the QR code on the event screen.
+        <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
+          <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
+          {canTimeOut
+            ? 'Scan the Time In or Time Out QR code shown by your organizer.'
+            : 'Time Out appears here after you time in.'}
         </p>
       </section>
     </main>

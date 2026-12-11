@@ -48,6 +48,7 @@ export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime'
 
 export type QrToken = {
   qr: string
+  kind: ScanMode
   period: number
   secondsLeft: number
   periodSeconds: number
@@ -56,7 +57,10 @@ export type QrToken = {
   date: string
   startTime: string
   endTime: string
+  /** Students timed in for this event. */
   count: number
+  /** Of those, how many have timed out. */
+  outCount: number
 }
 
 export type AttendanceRow = {
@@ -77,6 +81,18 @@ export type AttendanceData = {
   rows: AttendanceRow[]
   sheetUrl: string
 }
+
+/** A student's time-in/out for one of today's events. */
+export type StatusRecord = {
+  eventId: string
+  eventName: string
+  active: boolean
+  timeIn: string
+  /** Empty until they time out. */
+  timeOut: string
+}
+
+export type StudentStatus = { today: string; records: StatusRecord[] }
 
 export type LoginResult = { token: string; expiresAt: number }
 
@@ -206,6 +222,8 @@ export const api = {
   timeOut: (p: { qr: string; studentId: string; deviceId: string }) =>
     request<ScanResult>('timeOut', p, { timeoutMs: 30_000 }),
 
+  getStatus: (p: { studentId: string; deviceId: string }) => request<StudentStatus>('getStatus', p),
+
   // ---------- Admin actions ----------
 
   adminLogin: (password: string) => request<LoginResult>('adminLogin', { password }),
@@ -216,6 +234,7 @@ export const api = {
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>
     request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
-  getQrToken: (eventId: string) => request<QrToken>('getQrToken', { eventId }, { admin: true, timeoutMs: 15_000 }),
+  getQrToken: (eventId: string, kind: ScanMode = 'in') =>
+    request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
   getAttendance: (eventId: string) => request<AttendanceData>('getAttendance', { eventId }, { admin: true }),
 }

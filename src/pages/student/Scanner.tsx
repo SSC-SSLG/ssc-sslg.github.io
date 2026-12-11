@@ -8,8 +8,8 @@ import { getDeviceId, type StudentProfile } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 
 const READER_ID = 'qr-reader'
-// ATT|<eventId>|<period>|<16-char base64url signature>
-const QR_PATTERN = /^ATT\|[A-Za-z0-9_-]{1,40}\|\d{1,12}\|[A-Za-z0-9_-]{16}$/
+// ATT|... (time-in) or OUT|... (time-out): <prefix>|<eventId>|<period>|<16-char base64url signature>
+const QR_PATTERN = /^(ATT|OUT)\|[A-Za-z0-9_-]{1,40}\|\d{1,12}\|[A-Za-z0-9_-]{16}$/
 
 type Phase = 'starting' | 'scanning' | 'submitting' | 'result' | 'camera-error'
 type CameraProblem = 'denied' | 'not-found' | 'in-use' | 'insecure' | 'unsupported' | 'other'
@@ -30,6 +30,7 @@ function classifyCameraError(err: unknown): CameraProblem {
 
 const HINTS: Record<string, string> = {
   ALREADY_TIMED_IN: 'Tap Time Out when you leave the event.',
+  QR_WRONG_KIND: 'Your organizer shows a separate QR code for Time In and for Time Out.',
   NOT_TIMED_IN: 'Go back and tap Time In.',
 }
 
@@ -37,14 +38,12 @@ export default function Scanner({
   profile,
   mode,
   onDone,
-  onSuccess,
   onReset,
 }: {
   profile: StudentProfile
   mode: ScanMode
   /** Back to the home screen. */
   onDone: () => void
-  onSuccess: (data: ScanResult) => void
   onReset: () => void
 }) {
   const label = mode === 'in' ? 'Time In' : 'Time Out'
@@ -95,6 +94,16 @@ export default function Scanner({
       if (!QR_PATTERN.test(text)) {
         return { ok: false, message: 'Invalid QR code', hint: 'Scan the QR code shown on the event screen.' }
       }
+      // Wrong code for this button: say so right away, without asking the server.
+      const kind = text.startsWith('OUT|') ? 'out' : 'in'
+      if (kind !== mode) {
+        return {
+          ok: false,
+          code: 'QR_WRONG_KIND',
+          message: mode === 'in' ? 'This is the Time Out QR code' : 'This is the Time In QR code',
+          hint: mode === 'in' ? 'Scan the Time In QR code, or go back and tap Time Out.' : 'Scan the Time Out QR code shown by your organizer.',
+        }
+      }
       try {
         const send = mode === 'in' ? api.timeIn : api.timeOut
         const data = await send({ qr: text, studentId: profile.studentId, deviceId: getDeviceId() })
@@ -116,10 +125,7 @@ export default function Scanner({
     void runExclusive(stopCamera)
     void submitCode(text).then((r) => {
       if (!alive.current) return
-      if (r.ok) {
-        navigator.vibrate?.([80, 60, 80])
-        onSuccess(r.data)
-      }
+      if (r.ok) navigator.vibrate?.([80, 60, 80])
       setResult(r)
       setPhase('result')
     })
@@ -198,7 +204,6 @@ export default function Scanner({
       }
     }
     if (!alive.current) return
-    if (r.ok) onSuccess(r.data)
     setResult(r)
     setPhase('result')
   }
