@@ -127,6 +127,10 @@ export default function QrDisplay() {
   const secondsLeft = Math.ceil(msLeft / 1000)
   const progress = msLeft / periodMs
 
+  // No usable code while the event is deactivated or Time Out isn't open: hide the QR and its timer.
+  const inactive = !!token && !token.active
+  const paused = !!closed || inactive
+
   const goFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
     else void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -186,6 +190,12 @@ export default function QrDisplay() {
               <p className="text-2xl font-bold">{closed}</p>
               <p className="text-lg">Time Out hasn't been opened for this event. Please contact your administrator.</p>
             </div>
+          ) : inactive ? (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl bg-amber-50 p-6 text-center text-amber-900">
+              <AlertTriangle className="h-12 w-12" />
+              <p className="text-2xl font-bold">This event is deactivated.</p>
+              <p className="text-lg">Scans are paused. Please contact your administrator.</p>
+            </div>
           ) : img && !stale ? (
             <img src={img} alt={kind === 'in' ? 'Time In QR code' : 'Time Out QR code'} className="h-full w-full [image-rendering:pixelated]" />
           ) : (
@@ -223,18 +233,15 @@ export default function QrDisplay() {
                 {kind === 'in' ? 'timed in' : `timed out${token ? ` of ${token.count}` : ''}`}
               </p>
             </div>
-            <Countdown seconds={secondsLeft} progress={progress} />
+            {!paused && <Countdown seconds={secondsLeft} progress={progress} />}
           </div>
 
-          <p className="text-2xl">
-            Open the attendance app, tap <b>{kind === 'in' ? 'Time In' : 'Time Out'}</b> and <b>scan this code</b>.
-          </p>
-
-          {token && !token.active && (
-            <p className="flex items-center gap-2 rounded-md bg-amber-100 px-4 py-3 text-lg text-amber-900">
-              <AlertTriangle className="h-5 w-5 shrink-0" /> This event is inactive - scans will be rejected.
+          {!paused && (
+            <p className="text-2xl">
+              Open the attendance app, tap <b>{kind === 'in' ? 'Time In' : 'Time Out'}</b> and <b>scan this code</b>.
             </p>
           )}
+
           {error && (
             <p className="flex items-center gap-2 rounded-md bg-red-100 px-4 py-3 text-lg text-red-900">
               <WifiOff className="h-5 w-5 shrink-0" /> {error} Retrying…
