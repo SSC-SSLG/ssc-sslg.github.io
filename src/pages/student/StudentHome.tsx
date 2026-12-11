@@ -1,47 +1,80 @@
-import { lazy, Suspense, useState } from 'react'
-import { Loader2 } from 'lucide-react'
-import Register from './Register'
-import Home from './Home'
-import type { ScanMode } from '@/lib/api'
-import { clearProfile, getProfile, saveProfile, type StudentProfile } from '@/lib/storage'
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Loader2, TriangleAlert } from "lucide-react";
+import { isPrivateTab } from "@/lib/browser";
+import Register from "./Register";
+import Home from "./Home";
+import type { ScanMode } from "@/lib/api";
+import {
+  clearProfile,
+  getProfile,
+  saveProfile,
+  type StudentProfile,
+} from "@/lib/storage";
 
 // The scanner (and the html5-qrcode library) loads only when a student taps Time In or Time Out.
-const Scanner = lazy(() => import('./Scanner'))
+const Scanner = lazy(() => import("./Scanner"));
 
 export default function StudentHome() {
-  const [profile, setProfile] = useState<StudentProfile | null>(() => getProfile())
-  const [mode, setMode] = useState<ScanMode | null>(null)
+  const [profile, setProfile] = useState<StudentProfile | null>(() =>
+    getProfile(),
+  );
+  const [mode, setMode] = useState<ScanMode | null>(null);
+  const [privateTab, setPrivateTab] = useState(false);
+
+  useEffect(() => {
+    void isPrivateTab().then(setPrivateTab);
+  }, []);
+
+  const warning = privateTab && (
+    <div
+      role="alert"
+      className="flex items-start gap-2 bg-amber-100 px-4 py-3 text-sm text-amber-900"
+    >
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+      <p>
+        <strong>You're in a private tab.</strong> This phone will forget you
+        when the tab closes, and you'll need your organizer's help to sign in
+        again. Open this link in a normal browser tab.
+      </p>
+    </div>
+  );
 
   // Only reachable after an organizer removed this student (STUDENT_NOT_FOUND).
   const reset = () => {
-    clearProfile()
-    setProfile(null)
-    setMode(null)
-  }
+    clearProfile();
+    setProfile(null);
+    setMode(null);
+  };
 
   if (!profile) {
     return (
-      <Register
-        onRegistered={(p) => {
-          saveProfile(p)
-          setProfile(p)
-        }}
-      />
-    )
+      <>
+        {warning}
+        <Register
+          onRegistered={(p) => {
+            saveProfile(p);
+            setProfile(p);
+          }}
+        />
+      </>
+    );
   }
 
   if (!mode) {
     // Home re-checks today's attendance every time it is shown (e.g. after a scan).
     return (
-      <Home
-        profile={profile}
-        onReset={reset}
-        onScan={(m) => {
-          void import('./Scanner') // start loading the camera code right away
-          setMode(m)
-        }}
-      />
-    )
+      <>
+        {warning}
+        <Home
+          profile={profile}
+          onReset={reset}
+          onScan={(m) => {
+            void import("./Scanner"); // start loading the camera code right away
+            setMode(m);
+          }}
+        />
+      </>
+    );
   }
 
   return (
@@ -52,7 +85,13 @@ export default function StudentHome() {
         </div>
       }
     >
-      <Scanner key={mode} profile={profile} mode={mode} onDone={() => setMode(null)} onReset={reset} />
+      <Scanner
+        key={mode}
+        profile={profile}
+        mode={mode}
+        onDone={() => setMode(null)}
+        onReset={reset}
+      />
     </Suspense>
-  )
+  );
 }
