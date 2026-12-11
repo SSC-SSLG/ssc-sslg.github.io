@@ -96,9 +96,6 @@ export default function Home({
           <p className="truncate text-lg font-bold leading-tight">
             {profile.fullName}
           </p>
-          <p className="truncate text-sm text-muted-foreground">
-            Adviser: {profile.adviser}
-          </p>
         </div>
       </section>
 

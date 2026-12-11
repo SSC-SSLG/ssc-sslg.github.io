@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils'
 
 const links = [
   { to: '/admin/events', label: 'Events' },
-  { to: '/admin/advisers', label: 'Advisers' },
   { to: '/admin/attendance', label: 'Attendance' },
 ]
 

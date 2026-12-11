@@ -19,7 +19,7 @@
 var TZ = 'Asia/Manila';
 var PERIOD_SECONDS = 30;           // QR rotates every 30 seconds
 var SESSION_HOURS = 8;             // admin session length
-var CACHE_SECONDS = 60;            // advisers / events cache
+var CACHE_SECONDS = 60;            // events cache
 var LOCK_WAIT_MS = 20000;          // how long a request waits for its turn
 var TIME_IN_FORMAT = 'MM/dd/yyyy hh:mm:ss AM/PM'; // Google Sheets number format
 var MAX_BODY_CHARS = 5000;
@@ -27,18 +27,15 @@ var MAX_BODY_CHARS = 5000;
 var SHEETS = {
   attendance: {
     name: 'Attendance',
+    // 'Adviser' is no longer used (left blank); the column stays so existing rows keep their positions.
     headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out'],
     widths: [240, 220, 200, 220, 130, 280, 280, 200]
   },
   students: {
     name: 'Students',
+    // 'Adviser' is no longer used (left blank), kept for column positions.
     headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At'],
     widths: [280, 150, 150, 40, 240, 220, 280, 200]
-  },
-  advisers: {
-    name: 'Advisers',
-    headers: ['Name', 'Active'],
-    widths: [300, 80]
   },
   events: {
     name: 'Events',
@@ -47,9 +44,9 @@ var SHEETS = {
   }
 };
 
-var LIMITS = { personName: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
+var LIMITS = { personName: 50, eventName: 100, qr: 120, password: 200 };
 
-var CACHE_KEYS = { advisers: 'advisers_v1', events: 'events_v1' };
+var CACHE_KEYS = { events: 'events_v1' };
 
 // ============================================================================
 // Setup (run once from the editor)
@@ -112,7 +109,6 @@ function doGet() {
 }
 
 var PUBLIC_ACTIONS = {
-  getAdvisers: actionGetAdvisers_,
   register: actionRegister_,
   timeIn: actionTimeIn_,
   timeOut: actionTimeOut_,
@@ -122,8 +118,6 @@ var PUBLIC_ACTIONS = {
 
 var ADMIN_ACTIONS = {
   adminLogout: actionAdminLogout_,
-  addAdviser: actionAddAdviser_,
-  removeAdviser: actionRemoveAdviser_,
   getEvents: actionGetEvents_,
   createEvent: actionCreateEvent_,
   setEventActive: actionSetEventActive_,
@@ -166,32 +160,18 @@ function doPost(e) {
 // Public actions
 // ============================================================================
 
-function actionGetAdvisers_() {
-  return getActiveAdvisers_();
-}
-
 function actionRegister_(req) {
   var lastName = properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName));
   var firstName = properCase_(requireString_(req.firstName, 'First name', LIMITS.personName));
   var mi = cleanInitial_(optionalString_(req.mi, 'Middle initial', 5));
-  var adviser = requireString_(req.adviser, 'Adviser', LIMITS.adviser);
   var deviceId = requireId_(req.deviceId, 'Device ID');
 
   if (!lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
   if (!firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
 
-  // Adviser is typed in by the student. If it matches a listed adviser (ignoring case),
-  // use the listed spelling so the same adviser isn't recorded several ways.
-  adviser = cleanText_(adviser);
-  if (!adviser) throw new AppError('VALIDATION', 'Adviser is required.');
-  var advisers = getActiveAdvisers_();
-  var matchedAdviser = adviser;
-  for (var i = 0; i < advisers.length; i++) {
-    if (advisers[i].toUpperCase() === adviser.toUpperCase()) { matchedAdviser = advisers[i]; break; }
-  }
-
   var fullName = buildFullName_(lastName, firstName, mi);
-  var key = (fullName + '|' + matchedAdviser).toUpperCase();
+  // A student is identified by full name: two students with the same name and MI share one registration.
+  var key = fullName.toUpperCase();
 
   // One phone = one student, for good. A student who changes phones is reset by the organizer:
   // clear their "Device ID" cell in the Students sheet (keeps their history), then they register on the new phone.
@@ -201,7 +181,7 @@ function actionRegister_(req) {
     var toResult = function (row) {
       return {
         studentId: String(row[0]), lastName: String(row[1]), firstName: String(row[2]), mi: String(row[3]),
-        fullName: String(row[4]), adviser: String(row[5]), existing: true
+        fullName: String(row[4]), existing: true
       };
     };
 
@@ -213,7 +193,7 @@ function actionRegister_(req) {
     // 2. This student is already registered: only allowed if the organizer has cleared their phone.
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
-      if ((String(row[4]) + '|' + String(row[5])).toUpperCase() === key) {
+      if (String(row[4]).toUpperCase() === key) {
         if (String(row[6]).trim()) {
           throw new AppError('ALREADY_REGISTERED',
             'You are already registered on another phone. If you changed phones, ask your organizer to reset your registration.');
@@ -225,11 +205,11 @@ function actionRegister_(req) {
 
     var studentId = Utilities.getUuid();
     appendRow_(sheet,
-      [studentId, lastName, firstName, mi, fullName, matchedAdviser, deviceId, new Date()],
+      [studentId, lastName, firstName, mi, fullName, '', deviceId, new Date()],
       { 1: '@', 7: '@', 8: TIME_IN_FORMAT });
     return {
       studentId: studentId, lastName: lastName, firstName: firstName, mi: mi,
-      fullName: fullName, adviser: matchedAdviser, existing: false
+      fullName: fullName, existing: false
     };
   });
 }
@@ -314,12 +294,11 @@ function actionTimeIn_(req) {
     }
 
     appendRow_(sheet,
-      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, ''],
+      [student.fullName, '', now, event.name, event.eventId, studentId, deviceId, ''],
       { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT });
 
     return {
       fullName: student.fullName,
-      adviser: student.adviser,
       eventName: event.name,
       time: formatManila_(now, 'h:mm a'),
       timeFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a')
@@ -349,7 +328,6 @@ function actionTimeOut_(req) {
       sheet.getRange(i + 2, 8).setNumberFormat(TIME_IN_FORMAT).setValue(now);
       return {
         fullName: student.fullName,
-        adviser: student.adviser,
         eventName: event.name,
         time: formatManila_(now, 'h:mm a'),
         timeFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a'),
@@ -467,38 +445,6 @@ function requireSession_(token) {
 // Admin actions
 // ============================================================================
 
-function actionAddAdviser_(req) {
-  var name = cleanText_(requireString_(req.name, 'Adviser name', LIMITS.adviser));
-  if (!name) throw new AppError('VALIDATION', 'Adviser name is required.');
-  withLock_(function () {
-    var sheet = getSheet_('advisers');
-    var rows = readRows_(sheet, 2);
-    for (var i = 0; i < rows.length; i++) {
-      if (String(rows[i][0]).toUpperCase() === name.toUpperCase()) {
-        if (isTrue_(rows[i][1])) throw new AppError('DUPLICATE', 'That adviser is already on the list.');
-        sheet.getRange(i + 2, 2).setValue(true); // re-activate
-        return;
-      }
-    }
-    appendRow_(sheet, [name, true]);
-  });
-  CacheService.getScriptCache().remove(CACHE_KEYS.advisers);
-  return getActiveAdvisers_();
-}
-
-function actionRemoveAdviser_(req) {
-  var name = requireString_(req.name, 'Adviser name', LIMITS.adviser);
-  withLock_(function () {
-    var sheet = getSheet_('advisers');
-    var rows = readRows_(sheet, 2);
-    for (var i = 0; i < rows.length; i++) {
-      if (String(rows[i][0]).toUpperCase() === name.toUpperCase()) sheet.getRange(i + 2, 2).setValue(false);
-    }
-  });
-  CacheService.getScriptCache().remove(CACHE_KEYS.advisers);
-  return getActiveAdvisers_();
-}
-
 function actionGetEvents_() {
   return getEvents_().slice().sort(function (a, b) {
     return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
@@ -591,7 +537,6 @@ function actionGetAttendance_(req) {
     if (out) timedOut++;
     list.push({
       fullName: String(row[0]),
-      adviser: String(row[1]),
       timeIn: t ? formatManila_(t, 'h:mm:ss a') : String(row[2]),
       timeInFull: t ? formatManila_(t, 'MM/dd/yyyy hh:mm:ss a') : String(row[2]),
       timeOut: out ? formatManila_(out, 'h:mm:ss a') : String(row[7] || ''),
@@ -615,22 +560,6 @@ function actionGetAttendance_(req) {
 // ============================================================================
 // Data helpers
 // ============================================================================
-
-function getActiveAdvisers_() {
-  var cache = CacheService.getScriptCache();
-  var cached = cache.get(CACHE_KEYS.advisers);
-  if (cached) return JSON.parse(cached);
-
-  var rows = readRows_(getSheet_('advisers'), 2);
-  var list = [];
-  for (var i = 0; i < rows.length; i++) {
-    var name = String(rows[i][0]).trim();
-    if (name && isTrue_(rows[i][1])) list.push(name);
-  }
-  list.sort(function (a, b) { return a.localeCompare(b); });
-  cache.put(CACHE_KEYS.advisers, JSON.stringify(list), CACHE_SECONDS);
-  return list;
-}
 
 function getEvents_() {
   var cache = CacheService.getScriptCache();
@@ -667,7 +596,7 @@ function findStudent_(studentId) {
   var rows = readRows_(getSheet_('students'), 7);
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0]) === studentId) {
-      return { studentId: studentId, fullName: String(rows[i][4]), adviser: String(rows[i][5]), deviceId: String(rows[i][6]).trim() };
+      return { studentId: studentId, fullName: String(rows[i][4]), deviceId: String(rows[i][6]).trim() };
     }
   }
   return null;
@@ -722,7 +651,7 @@ function withLock_(fn) {
 }
 
 function clearCaches_() {
-  CacheService.getScriptCache().removeAll([CACHE_KEYS.advisers, CACHE_KEYS.events]);
+  CacheService.getScriptCache().removeAll([CACHE_KEYS.events]);
 }
 
 // ============================================================================

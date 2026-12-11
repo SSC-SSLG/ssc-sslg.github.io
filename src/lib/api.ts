@@ -13,7 +13,6 @@ export type Student = {
   firstName: string
   mi: string
   fullName: string
-  adviser: string
   existing: boolean
 }
 
@@ -22,7 +21,6 @@ export type ScanMode = 'in' | 'out'
 /** Result of a successful time-in or time-out. */
 export type ScanResult = {
   fullName: string
-  adviser: string
   eventName: string
   /** e.g. "8:14 AM" (Asia/Manila) */
   time: string
@@ -65,7 +63,6 @@ export type QrToken = {
 
 export type AttendanceRow = {
   fullName: string
-  adviser: string
   timeIn: string
   timeInFull: string
   /** Empty until the student times out. */
@@ -216,9 +213,8 @@ async function request<T>(action: string, params: Record<string, unknown> = {}, 
 // ---------- Public actions ----------
 
 export const api = {
-  getAdvisers: () => request<string[]>('getAdvisers'),
 
-  register: (p: { lastName: string; firstName: string; mi: string; adviser: string; deviceId: string }) =>
+  register: (p: { lastName: string; firstName: string; mi: string; deviceId: string }) =>
     request<Student>('register', p, { timeoutMs: 30_000 }),
 
   timeIn: (p: { qr: string; studentId: string; deviceId: string }) =>
@@ -233,8 +229,6 @@ export const api = {
 
   adminLogin: (password: string) => request<LoginResult>('adminLogin', { password }),
   adminLogout: () => request<null>('adminLogout', {}, { admin: true }),
-  addAdviser: (name: string) => request<string[]>('addAdviser', { name }, { admin: true }),
-  removeAdviser: (name: string) => request<string[]>('removeAdviser', { name }, { admin: true }),
   getEvents: () => request<EventItem[]>('getEvents', {}, { admin: true }),
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>

@@ -52,7 +52,7 @@ export default function AttendancePage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!data) return []
-    return q ? data.rows.filter((r) => r.fullName.toLowerCase().includes(q) || r.adviser.toLowerCase().includes(q)) : data.rows
+    return q ? data.rows.filter((r) => r.fullName.toLowerCase().includes(q)) : data.rows
   }, [data, query])
 
   return (
@@ -83,7 +83,7 @@ export default function AttendancePage() {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="att-search">Search</Label>
-            <Input id="att-search" placeholder="Name or adviser" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Input id="att-search" placeholder="Name" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>
 
@@ -114,7 +114,6 @@ export default function AttendancePage() {
                   <TableRow>
                     <TableHead className="w-12">#</TableHead>
                     <TableHead>Full name</TableHead>
-                    <TableHead>Adviser</TableHead>
                     <TableHead className="text-right">Time in</TableHead>
                     <TableHead className="text-right">Time out</TableHead>
                   </TableRow>
@@ -122,7 +121,7 @@ export default function AttendancePage() {
                 <TableBody>
                   {rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                      <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
                         {data.count === 0 ? 'Nobody has timed in yet.' : 'No matches.'}
                       </TableCell>
                     </TableRow>
@@ -131,7 +130,6 @@ export default function AttendancePage() {
                       <TableRow key={r.studentId + r.timeInFull}>
                         <TableCell className="tabular-nums text-muted-foreground">{rows.length - i}</TableCell>
                         <TableCell className="font-medium">{r.fullName}</TableCell>
-                        <TableCell>{r.adviser}</TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">{r.timeIn}</TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {r.timeOut || <span className="text-muted-foreground">—</span>}

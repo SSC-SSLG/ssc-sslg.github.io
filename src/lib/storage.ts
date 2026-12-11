@@ -4,7 +4,6 @@
 export type StudentProfile = {
   studentId: string
   fullName: string
-  adviser: string
   registeredAt: string
 }
 
@@ -53,8 +52,8 @@ export function getProfile(): StudentProfile | null {
   if (!raw) return null
   try {
     const p = JSON.parse(raw) as Partial<StudentProfile>
-    if (typeof p.studentId === 'string' && typeof p.fullName === 'string' && typeof p.adviser === 'string') {
-      return { studentId: p.studentId, fullName: p.fullName, adviser: p.adviser, registeredAt: p.registeredAt ?? '' }
+    if (typeof p.studentId === 'string' && typeof p.fullName === 'string') {
+      return { studentId: p.studentId, fullName: p.fullName, registeredAt: p.registeredAt ?? '' }
     }
   } catch {
     /* corrupted: treat as not registered */

@@ -39,7 +39,7 @@ Everything runs on free services: **GitHub Pages** (the website), **Google Apps 
 2. In the toolbar dropdown next to **Debug**, choose **`setup`**, then click **Run**.
 3. Google asks for permission: **Review permissions** → pick your account → **Advanced** → **Go to (project name) (unsafe)** → **Allow**.
    (It says "unsafe" only because you wrote the script yourself and Google hasn't reviewed it.)
-4. Go back to your Sheet. You should now see 4 tabs: **Attendance, Students, Advisers, Events**.
+4. Go back to your Sheet. You should now see 3 tabs: **Attendance, Students, Events**.
 
 `setup()` also sets the spreadsheet's timezone to Asia/Manila and creates a random `QR_SECRET` in Script Properties. It is safe to run again later.
 
@@ -116,12 +116,11 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 ## 9. Test it end to end
 
 1. **Admin:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/#/admin` and log in with your `ADMIN_PASSWORD`.
-2. **Advisers** tab → optionally add advisers. Students type their adviser's name; listed advisers appear as suggestions and keep spelling consistent.
-3. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
-4. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue. When it's time to leave, switch to **Time Out QR** (button at the top of the QR screen). The two codes are different: a Time In scan of the Time Out code is rejected, and vice versa.
-5. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register, allow the camera, and point it at the QR.
-6. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** sheet and the **Attendance** admin tab.
-7. Scan again: you should see **"Already timed in at …"**.
+2. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
+3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue. When it's time to leave, switch to **Time Out QR** (button at the top of the QR screen). The two codes are different: a Time In scan of the Time Out code is rejected, and vice versa.
+4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register, allow the camera, and point it at the QR.
+5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** sheet and the **Attendance** admin tab.
+6. Scan again: you should see **"Already timed in at …"**.
 
 ### Running locally
 
@@ -153,7 +152,7 @@ Open the printed URL (e.g. `http://localhost:5173/your-repo-name/`). To test the
 
 - **Re-register keeps the phone's device ID**, so "Not you? Re-register" can't be used to time in a second student from the same phone. Clearing the browser's site data or using another browser does create a new device ID; this is a deterrent, not proof of identity.
 - **Big crowds:** Apps Script handles about 30 requests at the same time, and time-ins are written one at a time (so there are never duplicates). With hundreds of students scanning in the same minute, some phones may wait a few seconds, or see "server is busy, try again". Asking sections to scan in batches helps.
-- **Editing the sheet by hand:** you can, but don't rename the tabs or reorder the columns. Changes to Advisers and Events made directly in the sheet can take up to 60 seconds to show up (they are cached).
+- **Editing the sheet by hand:** you can, but don't rename the tabs or reorder the columns. Changes to Events made directly in the sheet can take up to 60 seconds to show up (they are cached).
 - **Messenger / Facebook / Instagram** in-app browsers often block the camera. The app detects this and tells students to open the link in Chrome or Safari. There is also a **"Take a photo of the QR"** fallback.
 - **One phone per student:** a phone that registered a student can't register anyone else, a student can't register on a second phone, and time-ins only count from the student's own phone. If a student **changes or loses their phone** (or clears their browser data), open the **Students** sheet and **clear their Device ID cell**. Their next registration on the new phone binds to the same record, so their past attendance stays with them. To remove a student completely (e.g. a misspelled name), delete their row instead.
 - **Changing the admin password:** edit `ADMIN_PASSWORD` in Script Properties. No redeploy is needed.

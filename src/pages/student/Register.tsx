@@ -11,15 +11,10 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   const [lastName, setLastName] = useState('')
   const [firstName, setFirstName] = useState('')
   const [mi, setMi] = useState('')
-  const [adviser, setAdviser] = useState('')
-
-  // Known advisers are only offered as typing suggestions; any name can be entered.
-  const [advisers, setAdvisers] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api.getAdvisers().then(setAdvisers, () => {})
     // Warm up the scanner code while the student types (helps on slow data).
     const warm = () => void import('html5-qrcode').catch(() => {})
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number }
@@ -28,7 +23,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   }, [])
 
   const preview = buildFullName(lastName, firstName, mi)
-  const canSubmit = !!preview && !!adviser.trim() && !submitting
+  const canSubmit = !!preview && !submitting
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -36,8 +31,8 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
     setSubmitting(true)
     setError('')
     try {
-      const s = await api.register({ lastName, firstName, mi, adviser: adviser.trim(), deviceId: getDeviceId() })
-      onRegistered({ studentId: s.studentId, fullName: s.fullName, adviser: s.adviser, registeredAt: new Date().toISOString() })
+      const s = await api.register({ lastName, firstName, mi, deviceId: getDeviceId() })
+      onRegistered({ studentId: s.studentId, fullName: s.fullName, registeredAt: new Date().toISOString() })
     } catch (err) {
       setError(errorMessage(err))
       setSubmitting(false)
@@ -94,26 +89,6 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
             placeholder="D"
             className="w-24 text-center uppercase"
           />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="adviser">Adviser *</Label>
-          <Input
-            id="adviser"
-            list="adviser-suggestions"
-            autoComplete="off"
-            autoCapitalize="words"
-            maxLength={80}
-            value={adviser}
-            onChange={(e) => setAdviser(e.target.value)}
-            placeholder="Type your adviser's name"
-            required
-          />
-          <datalist id="adviser-suggestions">
-            {advisers.map((a) => (
-              <option key={a} value={a} />
-            ))}
-          </datalist>
         </div>
 
         <div className="rounded-md bg-muted px-4 py-3">
