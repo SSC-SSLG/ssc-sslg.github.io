@@ -1,9 +1,10 @@
 # QR Attendance
 
-Students register once on their phone, then scan a rotating QR code shown at the event. Each time-in is saved to a Google Sheet.
+Students register once on their phone, then scan a rotating QR code shown at the event to **time in** when they arrive and **time out** when they leave. Every scan is saved to a Google Sheet.
 
-- **Students:** open the app link on a phone → register once → scan the QR on the screen.
-- **Organizers:** open `…/#/admin` on a laptop → create an event → show the QR on a projector or TV.
+- **Students:** open the app link on a phone → register once → tap **Time In** or **Time Out** → scan the QR on the screen.
+- **Organizers:** open `…/#/admin` → create an event → show the **Time In QR** or **Time Out QR** on one or more screens.
+- **Backup lane:** a student whose camera doesn't work shows their own QR, and staff scan it with **Scan students**.
 
 Everything runs on free services: **GitHub Pages** (the website), **Google Apps Script** (the server) and **Google Sheets** (the database).
 
@@ -76,13 +77,10 @@ VITE_API_URL=https://script.google.com/macros/s/XXXXXXXX/exec
 
 ## 6. Set the repository name in `vite.config.ts`
 
-Open `vite.config.ts` and change `base` to **your** repository name, with a slash on both sides:
+Open `vite.config.ts` and set `base`:
 
-```ts
-base: '/your-repo-name/',
-```
-
-Example: for `github.com/juan/school-attendance` use `'/school-attendance/'`.
+- Repository named **`YOUR-USERNAME.github.io`** (served at the root of the domain): `base: '/'`. This project uses this.
+- Any other repository name: the name with a slash on both sides. Example: for `github.com/juan/school-attendance` use `base: '/school-attendance/'`.
 
 ## 7. Push to GitHub and turn on Pages
 
@@ -117,10 +115,12 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 
 1. **Admin:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/#/admin` and log in with your `ADMIN_PASSWORD`.
 2. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
-3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue. When it's time to leave, switch to **Time Out QR** (button at the top of the QR screen). The two codes are different: a Time In scan of the Time Out code is rejected, and vice versa.
-4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register, allow the camera, and point it at the QR.
+3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue.
+4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register (name, year level, department - section, adviser), tap **Time In**, allow the camera, and point it at the QR.
 5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** tab of the Google Sheet.
-6. Scan again: you should see **"Already timed in at …"**.
+6. Back on the phone's home screen, **Time In** is gone and **Time Out** is shown. On the QR screen, switch to **Time Out QR** (button at the top), then tap **Time Out** on the phone and scan it. The two codes are different: scanning the wrong one is rejected.
+7. After timing out, the phone shows no buttons ("You've timed out").
+8. **Backup lane:** on a second phone logged in as admin, open **Scan students** on the event. On a registered student's phone, tap **Camera not working? Show my QR to staff** and scan that code with the staff phone.
 
 ### Running locally
 
@@ -129,7 +129,46 @@ npm install
 npm run dev
 ```
 
-Open the printed URL (e.g. `http://localhost:5173/your-repo-name/`). To test the camera on a real phone, use the GitHub Pages link: phones only allow camera access over `https://`.
+Open the printed URL (e.g. `http://localhost:5173/`). To test the camera on a real phone, use the GitHub Pages link: phones only allow camera access over `https://`.
+
+---
+
+## Using the app
+
+### Students
+
+1. **Register once:** last name, first name, middle initial (optional), **Year Level** (1st–5th Year), **Department - Section** (e.g. `IT-1A`) and **Adviser (complete name)**. Everything except the middle initial is required.
+2. The home screen shows their name, year level, section and adviser, plus today's attendance.
+3. **Time In** shows when an event is open and they haven't timed in. After timing in, only **Time Out** shows. After timing out, no buttons show.
+4. If another event opens the same day, **Time In** comes back on its own (the phone checks every 2 minutes, and right away when the app is reopened).
+5. If the camera doesn't work, they tap **Camera not working? Show my QR to staff** and go to the staff line.
+
+Warnings students may see:
+- **Private / incognito tab:** the phone forgets them when the tab closes. They should use a normal tab.
+- **Messenger / Facebook / Instagram:** they should tap ⋯ → *Open in Chrome* (or Safari). The app only remembers them in the browser they registered in.
+- **Account not found:** their account was deleted. They must register again.
+
+### Admins (`…/#/admin`)
+
+| Page | What it does |
+|---|---|
+| **Events** | Create events. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students** and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
+| **Students** | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
+| **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
+
+**Several screens at once:** you can open the same event's QR on 4 or more devices (log in on each). Every screen shows the same code and the same countdown, so students can scan whichever line is shortest. The live count on each screen includes scans from all screens.
+
+**Scan students (backup lane):** on a phone, open **Scan students** on the event, pick **Time In** or **Time Out**, and point the back camera at the student's QR. A green card shows the student's name, year level and section; a red card shows the problem. The same rules apply as when students scan themselves. Students still scan the projected QR by default; this lane is for camera problems.
+
+### The Google Sheet
+
+| Tab | Columns |
+|---|---|
+| **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section |
+| **Students** | Student ID, Last Name, First Name, MI, Full Name, Adviser, Device ID, Registered At, Year Level (1–5), Department - Section |
+| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At |
+
+New columns were added at the end, so older rows keep their positions (their new columns are blank). Headers are added automatically.
 
 ---
 
@@ -139,21 +178,32 @@ Open the printed URL (e.g. `http://localhost:5173/your-repo-name/`). To test the
 |---|---|
 | Website (React + Vite + Tailwind + shadcn/ui) | `src/` → GitHub Pages |
 | Server API | `apps-script/Code.gs` → Apps Script Web app |
-| Database | The Google Sheet's 4 tabs |
+| Database | The Google Sheet's 3 tabs |
 | Deploy | `.github/workflows/deploy.yml` |
 
-**QR security:** the QR contains `ATT|<eventId>|<period>|<signature>`. `period` changes every 30 seconds, and `signature` is an HMAC made with `QR_SECRET`, which only Apps Script knows. A screenshot of the QR therefore stops working after 30–60 seconds, and nobody can make their own valid QR.
+**QR security:** event codes are `ATT|<eventId>|<period>|<signature>` (Time In) and `OUT|…` (Time Out). Student codes for the backup lane are `STU|<studentId>|<period>|<signature>`. `period` changes every 30 seconds, and `signature` is an HMAC made with `QR_SECRET`, which only Apps Script knows. A screenshot therefore stops working after 30–60 seconds, and nobody can make their own valid code. Every QR screen counts down against the server's clock and gets the next code in advance, so all screens change at the same moment.
 
-**Time-in rules (checked by the server):** valid and fresh QR → event exists and is active → now is inside the event's time window (Manila time) → student exists → student hasn't timed in yet → this phone hasn't timed in a *different* student for this event → row added.
+**Time-in rules (checked by the server):** valid and fresh QR → event exists and is active → now is inside the event's time window (Manila time) → student exists and this is their phone → student hasn't timed in yet → this phone hasn't timed in a *different* student for this event → row added.
 
-**Admin sessions** last 8 hours and end when the browser tab is closed.
+**Time-out rules:** valid and fresh Time Out QR → event is active and it's the event's date → the student timed in and hasn't timed out → Time Out is written to their row. Time-out is allowed any time after time-in that day, while the event is active.
+
+**Staff scans** check the student's QR, then apply the same time-in or time-out rules.
+
+**Speed:** each scan reads only the current event's rows (found with a sheet search), so scans don't slow down as past events pile up.
+
+**Admin sessions** last 8 hours and end when the browser tab is closed. Each device logs in on its own; logging in on one doesn't log out another.
 
 ## Notes and limits
 
-- **Re-register keeps the phone's device ID**, so "Not you? Re-register" can't be used to time in a second student from the same phone. Clearing the browser's site data or using another browser does create a new device ID; this is a deterrent, not proof of identity.
-- **Big crowds:** Apps Script handles about 30 requests at the same time, and time-ins are written one at a time (so there are never duplicates). With hundreds of students scanning in the same minute, some phones may wait a few seconds, or see "server is busy, try again". Asking sections to scan in batches helps.
+- **Device IDs are a deterrent, not proof of identity.** Clearing the browser's site data or using another browser creates a new device ID; that student then needs the organizer to delete their account before registering again.
+- **Who is who:** a student is identified by **name + year level + department - section** (case doesn't matter). Typos in the section or adviser show up as different values in the sheet.
+- **Big crowds:** scans are written one at a time (so there are never duplicates), roughly 60–100 per minute in total no matter how many screens you use. About 1,000 students need at least 10–17 minutes to check in. More screens shorten the lines, but staggering arrivals (e.g. by year level) helps most. In a big rush some phones may see "server is busy, try again".
 - **Editing the sheet by hand:** you can, but don't rename the tabs or reorder the columns. Changes to Events made directly in the sheet can take up to 60 seconds to show up (they are cached).
-- **Messenger / Facebook / Instagram** in-app browsers often block the camera. The app detects this and tells students to open the link in Chrome or Safari. There is also a **"Take a photo of the QR"** fallback.
-- **One phone per student:** a phone that registered a student can't register anyone else, a student can't register on a second phone, and time-ins only count from the student's own phone. If a student **changes or loses their phone** (or clears their browser data), open the **Students** sheet and **clear their Device ID cell**. Their next registration on the new phone binds to the same record, so their past attendance stays with them. To remove a student completely (e.g. a misspelled name), delete their row instead.
+- **Messenger / Facebook / Instagram** in-app browsers often block the camera. The app tells students to open the link in Chrome or Safari. Fallbacks: **"Take a photo of the QR"** in the scanner, or the staff backup lane.
+- **One phone per student:** a phone that registered a student can't register anyone else, a student can't register on a second phone, and time-ins only count from the student's own phone. If a student **changes or loses their phone**, either:
+  - **Admin → Students → Delete** their account; they register again (past attendance stays in the sheet under their old record), or
+  - in the **Students** sheet, **clear their Device ID cell**; their next registration on the new phone (same name, year level and section) binds to the same record.
+- **Deleting a student during an event:** if they already timed in and re-register on the same phone, they can't time in again for that event (the phone was already used). Delete accounts outside a running event.
+- **Deleting an event:** students scanning its QR get "Invalid QR code". Deactivate it instead if you only want to pause scanning.
 - **Changing the admin password:** edit `ADMIN_PASSWORD` in Script Properties. No redeploy is needed.
 - **Forcing all QR codes to change** (e.g. if you think the secret leaked): delete `QR_SECRET` in Script Properties and run `setup()` again.
