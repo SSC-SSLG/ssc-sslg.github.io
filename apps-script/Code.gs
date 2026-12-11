@@ -122,7 +122,9 @@ var ADMIN_ACTIONS = {
   createEvent: actionCreateEvent_,
   setEventActive: actionSetEventActive_,
   getQrToken: actionGetQrToken_,
-  getAttendance: actionGetAttendance_
+  getAttendance: actionGetAttendance_,
+  getStudents: actionGetStudents_,
+  deleteStudent: actionDeleteStudent_
 };
 
 function doPost(e) {
@@ -555,6 +557,37 @@ function actionGetAttendance_(req) {
     rows: list,
     sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
   };
+}
+
+function actionGetStudents_() {
+  var rows = readRows_(getSheet_('students'), SHEETS.students.headers.length);
+  var list = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row[0]) continue;
+    list.push({
+      studentId: String(row[0]),
+      fullName: String(row[4]),
+      registeredAt: row[7] instanceof Date ? formatManila_(row[7], 'MM/dd/yyyy h:mm a') : String(row[7]),
+      hasPhone: !!String(row[6]).trim()
+    });
+  }
+  list.sort(function (a, b) { return a.fullName.localeCompare(b.fullName); });
+  return list;
+}
+
+/** Deletes the student's row so they can register again. Their attendance rows are kept. */
+function actionDeleteStudent_(req) {
+  var studentId = requireId_(req.studentId, 'Student ID');
+  withLock_(function () {
+    var sheet = getSheet_('students');
+    var rows = readRows_(sheet, 1);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === studentId) { sheet.deleteRow(i + 2); return; }
+    }
+    throw new AppError('STUDENT_NOT_FOUND', 'That student was already deleted.');
+  });
+  return actionGetStudents_();
 }
 
 // ============================================================================

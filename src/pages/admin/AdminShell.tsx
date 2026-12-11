@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 const links = [
   { to: '/admin/events', label: 'Events' },
   { to: '/admin/attendance', label: 'Attendance' },
+  { to: '/admin/students', label: 'Students' },
 ]
 
 export default function AdminShell() {

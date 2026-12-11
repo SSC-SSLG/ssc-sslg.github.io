@@ -5,6 +5,7 @@ import AdminShell from './AdminShell'
 import AttendancePage from './AttendancePage'
 import EventsPage from './EventsPage'
 import QrDisplay from './QrDisplay'
+import StudentsPage from './StudentsPage'
 
 export default function AdminApp() {
   const token = useAdminToken()
@@ -17,6 +18,7 @@ export default function AdminApp() {
         <Route index element={<Navigate to="/admin/events" replace />} />
         <Route path="events" element={<EventsPage />} />
         <Route path="attendance" element={<AttendancePage />} />
+        <Route path="students" element={<StudentsPage />} />
         <Route path="*" element={<Navigate to="/admin/events" replace />} />
       </Route>
     </Routes>

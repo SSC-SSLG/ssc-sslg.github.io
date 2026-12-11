@@ -96,6 +96,15 @@ export type StudentStatus = {
   canTimeIn: boolean
 }
 
+export type StudentListItem = {
+  studentId: string
+  fullName: string
+  /** e.g. "12/11/2026 8:14 AM" */
+  registeredAt: string
+  /** False after an organizer cleared their Device ID in the sheet. */
+  hasPhone: boolean
+}
+
 export type LoginResult = { token: string; expiresAt: number }
 
 // ---------- Errors ----------
@@ -230,6 +239,8 @@ export const api = {
   adminLogin: (password: string) => request<LoginResult>('adminLogin', { password }),
   adminLogout: () => request<null>('adminLogout', {}, { admin: true }),
   getEvents: () => request<EventItem[]>('getEvents', {}, { admin: true }),
+  getStudents: () => request<StudentListItem[]>('getStudents', {}, { admin: true }),
+  deleteStudent: (studentId: string) => request<StudentListItem[]>('deleteStudent', { studentId }, { admin: true }),
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>
     request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
