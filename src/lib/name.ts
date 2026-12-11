@@ -30,3 +30,10 @@ export function buildFullName(lastName: string, firstName: string, mi: string): 
   if (!last || !first) return ''
   return `${last}, ${first}${initial ? ` ${initial}.` : ''}`
 }
+
+/** "1" -> "1st Year". Older registrations stored a grade (7-12): shown as "Grade 10". */
+export function yearLevel(value: string): string {
+  const n = Number(value)
+  if (n >= 1 && n <= 5) return `${n}${['st', 'nd', 'rd', 'th', 'th'][n - 1]} Year`
+  return `Grade ${value}`
+}

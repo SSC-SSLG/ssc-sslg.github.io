@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { api, errorMessage } from '@/lib/api'
-import { buildFullName, cleanInitial } from '@/lib/name'
+import { buildFullName, cleanInitial, yearLevel } from '@/lib/name'
 import { getDeviceId, type StudentProfile } from '@/lib/storage'
 
 export default function Register({ onRegistered }: { onRegistered: (p: StudentProfile) => void }) {
@@ -111,29 +111,29 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="grade">Grade *</Label>
+          <Label htmlFor="grade">Year Level *</Label>
           <NativeSelect id="grade" value={grade} onChange={(e) => setGrade(e.target.value)} required>
             <option value="" disabled>
-              Choose your grade
+              Choose your year level
             </option>
-            {['7', '8', '9', '10', '11', '12'].map((g) => (
+            {['1', '2', '3', '4', '5'].map((g) => (
               <option key={g} value={g}>
-                Grade {g}
+                {yearLevel(g)}
               </option>
             ))}
           </NativeSelect>
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="section">Section *</Label>
+          <Label htmlFor="section">Department - Section *</Label>
           <Input
             id="section"
             autoComplete="off"
-            autoCapitalize="words"
+            autoCapitalize="characters"
             maxLength={50}
             value={section}
             onChange={(e) => setSection(e.target.value)}
-            placeholder="Rizal"
+            placeholder="IT-1A"
             required
           />
         </div>
@@ -157,7 +157,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
           <p className="mt-1 min-h-6 text-lg font-semibold">{preview || '—'}</p>
           {grade && section.trim() && (
             <p className="text-sm text-muted-foreground">
-              Grade {grade} – {section.trim()}
+              {yearLevel(grade)} · {section.trim()}
               {adviser.trim() && ` · ${adviser.trim()}`}
             </p>
           )}

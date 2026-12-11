@@ -17,6 +17,7 @@ import {
   type StatusRecord,
 } from "@/lib/api";
 import { usePolling } from "@/hooks/usePolling";
+import { yearLevel } from "@/lib/name";
 import { getDeviceId, type StudentProfile } from "@/lib/storage";
 
 function initials(fullName: string): string {
@@ -98,7 +99,7 @@ export default function Home({
           </p>
           {profile.grade && (
             <p className="text-sm text-muted-foreground">
-              Grade {profile.grade} – {profile.section} · {profile.adviser}
+              {yearLevel(profile.grade)} · {profile.section} · {profile.adviser}
             </p>
           )}
         </div>

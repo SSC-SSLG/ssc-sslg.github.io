@@ -28,12 +28,12 @@ var SHEETS = {
   attendance: {
     name: 'Attendance',
     // New columns go at the end so existing rows keep their positions.
-    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out', 'Grade', 'Section'],
+    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out', 'Year Level', 'Department - Section'],
     widths: [240, 220, 200, 220, 130, 280, 280, 200, 70, 160]
   },
   students: {
     name: 'Students',
-    headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At', 'Grade', 'Section'],
+    headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At', 'Year Level', 'Department - Section'],
     widths: [280, 150, 150, 40, 240, 220, 280, 200, 70, 160]
   },
   events: {
@@ -43,7 +43,8 @@ var SHEETS = {
   }
 };
 
-var GRADES = ['7', '8', '9', '10', '11', '12'];
+// Year levels 1-5, stored as the number; the app shows "1st Year" etc.
+var GRADES = ['1', '2', '3', '4', '5'];
 
 var LIMITS = { personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
 
@@ -170,15 +171,15 @@ function actionRegister_(req) {
   var lastName = properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName));
   var firstName = properCase_(requireString_(req.firstName, 'First name', LIMITS.personName));
   var mi = cleanInitial_(optionalString_(req.mi, 'Middle initial', 5));
-  var grade = requireString_(req.grade, 'Grade', 2);
-  var section = cleanText_(requireString_(req.section, 'Section', LIMITS.section));
+  var grade = requireString_(req.grade, 'Year level', 2);
+  var section = cleanText_(requireString_(req.section, 'Department - Section', LIMITS.section));
   var adviser = cleanText_(requireString_(req.adviser, 'Adviser', LIMITS.adviser));
   var deviceId = requireId_(req.deviceId, 'Device ID');
 
   if (!lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
   if (!firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
-  if (GRADES.indexOf(grade) < 0) throw new AppError('VALIDATION', 'Choose your grade.');
-  if (!section) throw new AppError('VALIDATION', 'Section is required.');
+  if (GRADES.indexOf(grade) < 0) throw new AppError('VALIDATION', 'Choose your year level.');
+  if (!section) throw new AppError('VALIDATION', 'Department - Section is required.');
   if (!adviser) throw new AppError('VALIDATION', 'Adviser is required.');
 
   var fullName = buildFullName_(lastName, firstName, mi);
@@ -359,7 +360,7 @@ function ensureHeaders_(sheet, key) {
   var cache = CacheService.getScriptCache();
   var def = SHEETS[key];
   var n = def.headers.length;
-  var flag = 'hdr_' + key + '_' + n; // skip the sheet read on every scan
+  var flag = 'hdr_' + key + '_' + def.headers.join('|'); // skip the sheet read on every scan
   if (cache.get(flag)) return;
   if (String(sheet.getRange(1, n).getValue()) !== def.headers[n - 1]) {
     sheet.getRange(1, 1, 1, n).setValues([def.headers]).setFontWeight('bold').setBackground('#e8eaed');

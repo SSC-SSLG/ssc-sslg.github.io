@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, errorMessage, type StudentListItem } from '@/lib/api'
+import { yearLevel } from '@/lib/name'
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<StudentListItem[] | null>(null)
@@ -21,7 +22,7 @@ export default function StudentsPage() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q ? (students ?? []).filter((s) =>
-          [s.fullName, s.section, s.adviser, s.grade && `grade ${s.grade}`].some((v) => v.toLowerCase().includes(q)),
+          [s.fullName, s.section, s.adviser, s.grade && yearLevel(s.grade)].some((v) => v.toLowerCase().includes(q)),
         ) : (students ?? [])
   }, [students, query])
 
@@ -53,7 +54,7 @@ export default function StudentsPage() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Input placeholder="Search name, grade, section or adviser" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input placeholder="Search name, year, section or adviser" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -77,7 +78,7 @@ export default function StudentsPage() {
                     <p className="break-words font-medium">{s.fullName}</p>
                     {s.grade && (
                       <p className="text-sm text-muted-foreground">
-                        Grade {s.grade} – {s.section} · {s.adviser}
+                        {yearLevel(s.grade)} · {s.section} · {s.adviser}
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground">
