@@ -62,6 +62,8 @@ export type QrToken = {
   serverTime: number
   timeOutOpen: boolean
   timeInOpen: boolean
+  /** The super admin turned maintenance mode on: no codes, scans paused. */
+  maintenance: boolean
   kind: ScanMode
   period: number
   secondsLeft: number
@@ -184,6 +186,15 @@ export const adminSession = {
 
 // ---------- Core request ----------
 
+// ---------- Maintenance mode ----------
+
+// Any student request answered with MAINTENANCE switches the student app to the maintenance page.
+const maintenanceListeners = new Set<() => void>()
+export function onMaintenance(fn: () => void): () => void {
+  maintenanceListeners.add(fn)
+  return () => maintenanceListeners.delete(fn)
+}
+
 type RequestOptions = { admin?: boolean; timeoutMs?: number }
 
 type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: string; code: string }
@@ -241,6 +252,7 @@ async function request<T>(action: string, params: Record<string, unknown> = {}, 
   }
   if (!json.ok) {
     if (json.code === 'UNAUTHORIZED' && opts.admin) adminSession.clear()
+    if (json.code === 'MAINTENANCE' && !opts.admin) maintenanceListeners.forEach((fn) => fn())
     throw new ApiError(json.error || 'Request failed.', json.code || 'ERROR')
   }
   return json.data
@@ -261,6 +273,8 @@ export const api = {
 
   getStatus: (p: { studentId: string; deviceId: string }) => request<StudentStatus>('getStatus', p),
   getMyQr: (p: { studentId: string; deviceId: string }) => request<MyQr>('getMyQr', p),
+  /** Fails with MAINTENANCE while maintenance mode is on. */
+  ping: () => request<null>('ping'),
 
   // ---------- Admin actions ----------
 
@@ -283,4 +297,6 @@ export const api = {
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
   getSheetUrl: () => request<string>('getSheetUrl', {}, { admin: true }),
+  getMaintenance: () => request<boolean>('getMaintenance', {}, { admin: true }),
+  setMaintenance: (on: boolean) => request<boolean>('setMaintenance', { on }, { admin: true }),
 }

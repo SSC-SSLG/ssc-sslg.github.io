@@ -8,6 +8,7 @@ const badgeVariants = cva('inline-flex items-center rounded-full border px-2.5 p
       default: 'border-transparent bg-primary text-primary-foreground',
       success: 'border-transparent bg-green-100 text-green-800',
       muted: 'border-transparent bg-muted text-muted-foreground',
+      warning: 'border-transparent bg-amber-100 text-amber-900',
     },
   },
   defaultVariants: { variant: 'default' },

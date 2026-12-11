@@ -118,6 +118,7 @@ var PUBLIC_ACTIONS = {
   timeOut: actionTimeOut_,
   getStatus: actionGetStatus_,
   getMyQr: actionGetMyQr_,
+  ping: function () { return null; }, // the maintenance page checks with this whether it can leave
   adminLogin: actionAdminLogin_
 };
 
@@ -134,11 +135,13 @@ var ADMIN_ACTIONS = {
   staffScan: actionStaffScan_,
   deleteStudent: actionDeleteStudent_,
   setTimeOutOpen: actionSetTimeOutOpen_,
-  setTimeInOpen: actionSetTimeInOpen_
+  setTimeInOpen: actionSetTimeInOpen_,
+  getMaintenance: function () { return maintenanceOn_(); },
+  setMaintenance: actionSetMaintenance_
 };
 
 // Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
-var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true };
+var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true };
 
 function doPost(e) {
   try {
@@ -157,6 +160,8 @@ function doPost(e) {
 
     var action = req.action;
     if (Object.prototype.hasOwnProperty.call(PUBLIC_ACTIONS, action)) {
+      // Admins can still log in during maintenance, to turn it off.
+      if (action !== 'adminLogin') requireNoMaintenance_();
       return json_({ ok: true, data: PUBLIC_ACTIONS[action](req) });
     }
     if (Object.prototype.hasOwnProperty.call(ADMIN_ACTIONS, action)) {
@@ -665,7 +670,8 @@ function actionGetQrToken_(req) {
 
   var kind = requireKind_(req.kind);
   // Switch not opened yet: no codes, but the event details still go to the screen.
-  var withCodes = kind === 'in' ? event.timeInOpen : event.timeOutOpen;
+  var maintenance = maintenanceOn_();
+  var withCodes = !maintenance && (kind === 'in' ? event.timeInOpen : event.timeOutOpen);
   var nowMs = Date.now();
   var nowSeconds = Math.floor(nowMs / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
@@ -676,6 +682,7 @@ function actionGetQrToken_(req) {
     nextQr: withCodes ? buildQr_(eventId, period + 1, kind) : '',
     timeOutOpen: event.timeOutOpen,
     timeInOpen: event.timeInOpen,
+    maintenance: maintenance,
     serverTime: nowMs,
     kind: kind,
     period: period,
@@ -768,6 +775,7 @@ function actionStaffScan_(req) {
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
   if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
 
+  requireNoMaintenance_();
   var student = findStudent_(parsed.studentId);
   if (!student) throw new AppError('STUDENT_NOT_FOUND', 'Student not found. They need to register again.');
 
@@ -897,6 +905,34 @@ function appendRow_(sheet, values, formats) {
   }
   sheet.getRange(row, 1, 1, values.length).setValues([values.map(safeCell_)]);
   return row;
+}
+
+// ---------- Maintenance mode ----------
+// Stored in Script Properties; cached because property reads have a daily quota and every student request checks it.
+
+var MAINTENANCE_CACHE = 'maintenance_v1';
+
+function maintenanceOn_() {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get(MAINTENANCE_CACHE);
+  if (cached !== null) return cached === '1';
+  var on = PropertiesService.getScriptProperties().getProperty('MAINTENANCE') === '1';
+  cache.put(MAINTENANCE_CACHE, on ? '1' : '0', 300);
+  return on;
+}
+
+function requireNoMaintenance_() {
+  if (maintenanceOn_()) {
+    throw new AppError('MAINTENANCE', "We're updating the app. Please try again in a few minutes.");
+  }
+}
+
+/** Super admin turns maintenance mode on or off. Students see a maintenance page while it's on. */
+function actionSetMaintenance_(req) {
+  if (typeof req.on !== 'boolean') throw new AppError('VALIDATION', 'on must be true or false.');
+  PropertiesService.getScriptProperties().setProperty('MAINTENANCE', req.on ? '1' : '0');
+  CacheService.getScriptCache().put(MAINTENANCE_CACHE, req.on ? '1' : '0', 300);
+  return req.on;
 }
 
 function withLock_(fn) {

@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { ExternalLink, LogOut } from 'lucide-react'
+import { ExternalLink, LogOut, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminSession, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+
+export type MaintenanceContext = { maintenance: boolean; setMaintenance: (on: boolean) => void }
 
 export default function AdminShell() {
   const isSuper = adminSession.role() === 'super'
   // Staff only run events: no Students page or sheet link.
   const links = [{ to: '/admin/events', label: 'Events' }, ...(isSuper ? [{ to: '/admin/students', label: 'Students' }] : [])]
   const [sheetUrl, setSheetUrl] = useState('')
+  // Shared with the pages (Events has the super admin's switch).
+  const [maintenance, setMaintenance] = useState(false)
+  useEffect(() => {
+    api.getMaintenance().then(setMaintenance, () => {})
+  }, [])
   useEffect(() => {
     if (isSuper) api.getSheetUrl().then(setSheetUrl, () => {})
   }, [isSuper])
@@ -61,8 +68,14 @@ export default function AdminShell() {
           </Button>
         </div>
       </header>
+      {maintenance && (
+        <div role="status" className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-900">
+          <Wrench className="h-4 w-4 shrink-0" aria-hidden />
+          Maintenance mode is on. Students see the maintenance page and scans are paused.
+        </div>
+      )}
       <main className="mx-auto max-w-5xl p-4">
-        <Outlet />
+        <Outlet context={{ maintenance, setMaintenance } satisfies MaintenanceContext} />
       </main>
     </div>
   )

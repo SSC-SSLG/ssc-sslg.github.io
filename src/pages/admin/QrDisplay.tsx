@@ -279,6 +279,9 @@ export function pauseReason(
   serverNow: number,
 ): { title: string; body: string } | null {
   if (!token) return null
+  if (token.maintenance) {
+    return { title: 'Under maintenance.', body: 'Scans are paused while the app is being updated. Please contact your administrator.' }
+  }
   if (kind === 'out' && !token.timeOutOpen) {
     return { title: "It's not yet time to time out.", body: "Time Out hasn't been opened for this event. Please contact your administrator." }
   }

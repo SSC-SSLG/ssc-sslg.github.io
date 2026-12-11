@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { Loader2, Pencil, Plus, QrCode, ScanLine, Trash2 } from "lucide-react";
+import { Link, useOutletContext } from "react-router-dom";
+import type { MaintenanceContext } from "./AdminShell";
+import { Loader2, Pencil, Plus, QrCode, ScanLine, Trash2, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -165,6 +166,7 @@ export default function EventsPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {isSuper && <MaintenanceSwitch />}
       {isSuper && (
         <Card>
           <CardHeader>
@@ -470,5 +472,62 @@ function EventFields({
         </p>
       </div>
     </>
+  );
+}
+
+/** Super admin's switch: students see a maintenance page and scans pause while it's on. */
+function MaintenanceSwitch() {
+  const { maintenance, setMaintenance } = useOutletContext<MaintenanceContext>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const flip = async () => {
+    const on = !maintenance;
+    if (
+      on &&
+      !window.confirm(
+        "Turn on maintenance mode?\n\nStudents will see a maintenance page, and all Time In / Time Out scans pause until you turn it off.",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      setMaintenance(await api.setMaintenance(on));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-6">
+        <Wrench className="h-6 w-6 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 font-semibold">
+            Maintenance mode
+            <Badge variant={maintenance ? "warning" : "muted"}>
+              {maintenance ? "On" : "Off"}
+            </Badge>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Turn on while you update the app. Students see a maintenance page
+            and scans pause.
+          </p>
+          {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
+        </div>
+        <Button
+          variant={maintenance ? "default" : "outline"}
+          disabled={busy}
+          onClick={() => void flip()}
+          className="w-full sm:w-auto"
+        >
+          {busy && <Loader2 className="animate-spin" />}
+          {maintenance ? "Turn off maintenance" : "Turn on maintenance"}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

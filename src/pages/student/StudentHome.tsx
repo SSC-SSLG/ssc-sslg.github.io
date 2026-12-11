@@ -4,7 +4,8 @@ import { isInAppBrowser, isIOS, isPrivateTab } from "@/lib/browser";
 import Register from "./Register";
 import Home from "./Home";
 import MyQr from "./MyQr";
-import type { ScanMode } from "@/lib/api";
+import Maintenance from "./Maintenance";
+import { api, onMaintenance, type ScanMode } from "@/lib/api";
 import {
   clearProfile,
   getProfile,
@@ -22,6 +23,13 @@ export default function StudentHome() {
   const [mode, setMode] = useState<ScanMode | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [privateTab, setPrivateTab] = useState(false);
+  const [maintenance, setMaintenance] = useState(false);
+
+  useEffect(() => onMaintenance(() => setMaintenance(true)), []);
+  // Registered students find out from Home's status check; a new student would only find out on submit.
+  useEffect(() => {
+    if (!getProfile()) void api.ping().catch(() => {});
+  }, []);
 
   useEffect(() => {
     // Messenger-style browsers trip the private-tab check; they get their own message below.
@@ -59,6 +67,20 @@ export default function StudentHome() {
     setProfile(null);
     setMode(null);
   };
+
+  if (maintenance) {
+    return (
+      <Maintenance
+        registered={!!profile}
+        onBack={() => {
+          // Start over on the home screen, which reloads today's attendance.
+          setMode(null);
+          setShowQr(false);
+          setMaintenance(false);
+        }}
+      />
+    );
+  }
 
   if (!profile) {
     return (
