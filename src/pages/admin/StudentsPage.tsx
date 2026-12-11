@@ -77,9 +77,12 @@ export default function StudentsPage() {
                   <div className="min-w-0">
                     <p className="break-words font-medium">{s.fullName}</p>
                     {s.grade && (
-                      <p className="text-sm text-muted-foreground">
-                        {yearLevel(s.grade)} · {s.section} · {s.adviser}
-                      </p>
+                      <>
+                        <p className="text-sm text-muted-foreground">
+                          {yearLevel(s.grade)} · {s.section}
+                        </p>
+                        <p className="text-sm text-muted-foreground">Adviser: {s.adviser}</p>
+                      </>
                     )}
                     <p className="text-xs text-muted-foreground">
                       Registered {s.registeredAt}
