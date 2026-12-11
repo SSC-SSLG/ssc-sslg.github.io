@@ -137,7 +137,8 @@ export default function QrDisplay() {
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-white text-slate-900">
-      <div className="absolute right-3 top-3 z-10 flex gap-2 opacity-40 transition-opacity hover:opacity-100">
+      {/* Own row (not floating) so it can't cover the Time In / Time Out switch on phones. */}
+      <div className="flex justify-end gap-2 px-3 pt-3 opacity-40 transition-opacity hover:opacity-100">
         <Link to="/admin/events" className="flex h-12 items-center gap-1 rounded-md border px-3 text-sm">
           <ArrowLeft className="h-4 w-4" /> Back
         </Link>

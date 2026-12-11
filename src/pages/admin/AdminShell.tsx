@@ -33,7 +33,7 @@ export default function AdminShell() {
                 to={l.to}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-12 items-center rounded-md px-3 text-sm font-medium',
+                    'flex min-h-12 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium',
                     isActive ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
                   )
                 }
@@ -46,7 +46,7 @@ export default function AdminShell() {
                 href={sheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-12 items-center gap-1 rounded-md px-3 text-sm font-medium hover:bg-accent"
+                className="flex min-h-12 items-center gap-1 whitespace-nowrap rounded-md px-3 text-sm font-medium hover:bg-accent"
               >
                 Google Sheet <ExternalLink className="h-4 w-4" />
               </a>
