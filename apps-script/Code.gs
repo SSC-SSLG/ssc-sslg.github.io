@@ -310,7 +310,7 @@ function actionTimeIn_(req) {
     }
 
     appendRow_(sheet,
-      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, '', student.grade, student.section],
+      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, '', yearLevel_(student.grade), student.section],
       { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@' });
 
     return {
@@ -353,6 +353,13 @@ function actionTimeOut_(req) {
     }
     throw new AppError('NOT_TIMED_IN', "You haven't timed in for this event yet. Tap Time In first.");
   });
+}
+
+/** "1" -> "1st Year" for the Attendance sheet. Anything else (e.g. an older grade "10") as is. */
+function yearLevel_(value) {
+  var n = Number(value);
+  if (n >= 1 && n <= 5) return n + ['st', 'nd', 'rd', 'th', 'th'][n - 1] + ' Year';
+  return String(value);
 }
 
 /** Sheets created before a column was added lack its header: (re)write the header row once. */
