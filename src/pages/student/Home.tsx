@@ -7,6 +7,7 @@ import {
   LogOut,
   QrCode,
   RefreshCw,
+  UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,12 +66,18 @@ export default function Home({
 
   // Quiet re-check: keeps what's on screen and ignores failures (the next tick retries).
   const refresh = useCallback(async () => {
-    const s = await api.getStatus({
-      studentId: profile.studentId,
-      deviceId: getDeviceId(),
-    });
-    setRecords(s.records);
-    setOpenEvent(s.canTimeIn);
+    try {
+      const s = await api.getStatus({
+        studentId: profile.studentId,
+        deviceId: getDeviceId(),
+      });
+      setRecords(s.records);
+      setOpenEvent(s.canTimeIn);
+    } catch (err) {
+      // The account was deleted while the app was open.
+      if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
+        setNotFound(true);
+    }
   }, [profile.studentId]);
 
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
@@ -81,7 +88,23 @@ export default function Home({
   const done = records !== null && !canTimeOut && !canTimeIn;
   const timedOut = !!records?.some((r) => r.timeOut);
   // While there's nothing to do, watch for the organizer opening an event.
-  usePolling(refresh, 120_000, done);
+  usePolling(refresh, 120_000, done && !notFound);
+
+  if (notFound) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-4 px-5 py-8 text-center">
+        <UserX className="h-16 w-16 text-destructive" aria-hidden />
+        <h1 className="text-2xl font-bold">Account not found</h1>
+        <p className="text-base text-muted-foreground">
+          We couldn't find your registration. It may have been removed by
+          your organizer. Please register again to time in.
+        </p>
+        <Button size="lg" className="mt-2 w-full" onClick={onReset}>
+          Register
+        </Button>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -125,25 +148,14 @@ export default function Home({
         {error && (
           <div className="mt-1 text-sm">
             <p className="text-destructive">{error}</p>
-            {notFound ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                onClick={onReset}
-              >
-                Register again
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                onClick={() => void load()}
-              >
-                <RefreshCw /> Try again
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => void load()}
+            >
+              <RefreshCw /> Try again
+            </Button>
           </div>
         )}
         {records?.length === 0 && (
