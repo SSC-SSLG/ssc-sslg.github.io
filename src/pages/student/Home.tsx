@@ -80,7 +80,7 @@ export default function Home({
   const done = records !== null && !canTimeOut && !canTimeIn;
   const timedOut = !!records?.some((r) => r.timeOut);
   // While there's nothing to do, watch for the organizer opening an event.
-  usePolling(refresh, 20_000, done);
+  usePolling(refresh, 120_000, done);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
