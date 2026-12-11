@@ -160,7 +160,7 @@ Warnings students may see:
 
 The header shows whether you're logged in as **Super admin** or **Staff**. Staff only see the event list with the QR and scan buttons.
 
-**Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen says **"It's not yet time to time out."** (and switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out will appear here when your organizer opens it". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
+**Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen says **"It's not yet time to time out."** (and switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out isn't open yet. Please contact your administrator if you need to leave.". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
 
 | Page | What it does |
 |---|---|
