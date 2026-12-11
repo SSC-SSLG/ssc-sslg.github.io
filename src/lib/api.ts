@@ -46,6 +46,10 @@ export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime'
 
 export type QrToken = {
   qr: string
+  /** The code for period + 1, shown when that period starts. */
+  nextQr: string
+  /** Server clock (ms) when the token was made; used to sync every screen's countdown. */
+  serverTime: number
   kind: ScanMode
   period: number
   secondsLeft: number

@@ -14,34 +14,44 @@ export default function QrDisplay() {
   const kind: ScanMode = params.get('kind') === 'out' ? 'out' : 'in'
   const setKind = (k: ScanMode) => setParams(k === 'out' ? { kind: 'out' } : {}, { replace: true })
   const [token, setToken] = useState<QrToken | null>(null)
-  const [img, setImg] = useState('')
+  const [images, setImages] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [fatal, setFatal] = useState('')
-  const [now, setNow] = useState(() => performance.now())
-  const deadline = useRef(0) // performance.now() when the current QR rotates
-  const lastQr = useRef('')
+  const [now, setNow] = useState(() => Date.now())
+  // Server clock minus this device's clock (ms), from the fastest round trip so far.
+  const offset = useRef(0)
+  const bestRtt = useRef(Infinity)
 
-  // Fetch a fresh token at every period boundary, and at least every 10s for the live count.
+  // Fetch a token just after every period boundary, and at least every 10s for the live count.
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
     // Switching between Time In and Time Out: drop the old code at once.
-    lastQr.current = ''
-    setImg('')
+    setImages({})
     setToken(null)
 
     const load = async () => {
       let failed = false
+      let periodMs = 30_000
       try {
+        const t0 = Date.now()
         const t = await api.getQrToken(eventId, kind)
+        const t1 = Date.now()
         if (cancelled) return
-        deadline.current = performance.now() + t.secondsLeft * 1000
-        if (t.qr !== lastQr.current) {
-          lastQr.current = t.qr
-          const url = await QRCode.toDataURL(t.qr, { errorCorrectionLevel: 'M', margin: 1, width: 900 })
-          if (cancelled) return
-          setImg(url)
+        periodMs = t.periodSeconds * 1000
+        // Latency is unknown per direction; half the round trip is the usual estimate. The bar
+        // creeps up so a fresh sample eventually replaces an old one if the device clock changes.
+        bestRtt.current += 50
+        if (t1 - t0 <= bestRtt.current) {
+          bestRtt.current = t1 - t0
+          offset.current = t.serverTime + (t1 - t0) / 2 - t1
         }
+        const urls: Record<string, string> = {}
+        for (const qr of [t.qr, t.nextQr]) {
+          urls[qr] = await QRCode.toDataURL(qr, { errorCorrectionLevel: 'M', margin: 1, width: 900 })
+        }
+        if (cancelled) return
+        setImages(urls)
         setToken(t)
         setError('')
       } catch (err) {
@@ -54,9 +64,9 @@ export default function QrDisplay() {
         setError(errorMessage(err))
       }
       if (cancelled) return
-      const msToRotate = deadline.current - performance.now() + 300
-      const next = failed ? 3000 : Math.max(250, Math.min(COUNT_REFRESH_MS, msToRotate))
-      timer = window.setTimeout(load, next)
+      const serverNow = Date.now() + offset.current
+      const msToBoundary = periodMs - (serverNow % periodMs)
+      timer = window.setTimeout(load, failed ? 3000 : Math.min(COUNT_REFRESH_MS, msToBoundary + 500))
     }
 
     void load()
@@ -67,7 +77,7 @@ export default function QrDisplay() {
   }, [eventId, kind])
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(performance.now()), 250)
+    const id = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(id)
   }, [])
 
@@ -90,12 +100,23 @@ export default function QrDisplay() {
     }
   }, [])
 
-  const period = (token?.periodSeconds ?? 30) * 1000
-  const msLeft = Math.max(0, deadline.current - now)
+  const periodMs = (token?.periodSeconds ?? 30) * 1000
+  const serverNow = now + offset.current
+  const current = Math.floor(serverNow / periodMs)
+  // Show the code for the server's current period; the server also accepts the previous one,
+  // so nextQr stays usable one extra period if a fetch is late.
+  const qr = !token
+    ? ''
+    : current === token.period
+      ? token.qr
+      : current === token.period + 1 || current === token.period + 2
+        ? token.nextQr
+        : ''
+  const img = qr ? images[qr] : ''
+  const stale = !!token && !qr
+  const msLeft = periodMs - (serverNow % periodMs)
   const secondsLeft = Math.ceil(msLeft / 1000)
-  // The server accepts the previous period too, so a QR is still usable for one extra period.
-  const stale = !!token && deadline.current - now < -period
-  const progress = Math.min(1, msLeft / period)
+  const progress = msLeft / periodMs
 
   const goFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()

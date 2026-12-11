@@ -520,11 +520,15 @@ function actionGetQrToken_(req) {
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
 
   var kind = requireKind_(req.kind);
-  var nowSeconds = Math.floor(Date.now() / 1000);
+  var nowMs = Date.now();
+  var nowSeconds = Math.floor(nowMs / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
   var counts = countAttendance_(eventId);
   return {
     qr: buildQr_(eventId, period, kind),
+    // Sent early so every screen can switch at the same instant; scans reject it until its period starts.
+    nextQr: buildQr_(eventId, period + 1, kind),
+    serverTime: nowMs,
     kind: kind,
     period: period,
     secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
