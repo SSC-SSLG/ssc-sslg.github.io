@@ -27,8 +27,8 @@ var MAX_BODY_CHARS = 5000;
 var SHEETS = {
   attendance: {
     name: 'Attendance',
-    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID'],
-    widths: [240, 220, 200, 220, 130, 280, 280]
+    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out'],
+    widths: [240, 220, 200, 220, 130, 280, 280, 200]
   },
   students: {
     name: 'Students',
@@ -72,6 +72,7 @@ function setup() {
   var att = ss.getSheetByName(SHEETS.attendance.name);
   att.getRange('C2:C').setNumberFormat(TIME_IN_FORMAT);
   att.getRange('E2:G').setNumberFormat('@');
+  att.getRange('H2:H').setNumberFormat(TIME_IN_FORMAT);
 
   var stu = ss.getSheetByName(SHEETS.students.name);
   stu.getRange('A2:A').setNumberFormat('@');
@@ -114,6 +115,7 @@ var PUBLIC_ACTIONS = {
   getAdvisers: actionGetAdvisers_,
   register: actionRegister_,
   timeIn: actionTimeIn_,
+  timeOut: actionTimeOut_,
   adminLogin: actionAdminLogin_
 };
 
@@ -231,12 +233,16 @@ function actionRegister_(req) {
   });
 }
 
-function actionTimeIn_(req) {
+/**
+ * Checks shared by time-in and time-out: the QR is genuine and fresh, the event is open,
+ * and the student is registered on this phone.
+ */
+function verifyScan_(req) {
   var qr = requireString_(req.qr, 'QR code', LIMITS.qr);
   var studentId = requireId_(req.studentId, 'Student ID');
   var deviceId = requireId_(req.deviceId, 'Device ID');
 
-  // 1. QR signature is valid and not expired.
+  // QR signature is valid and not expired.
   var parsed = parseQr_(qr);
   if (!parsed || !safeEqual_(parsed.signature, sign_(parsed.eventId, parsed.period))) {
     throw new AppError('QR_INVALID', 'Invalid QR code');
@@ -246,33 +252,40 @@ function actionTimeIn_(req) {
     throw new AppError('QR_EXPIRED', 'QR expired - scan the screen again');
   }
 
-  // 2. Event exists and is active.
+  // Event exists and is active.
   var event = findEvent_(parsed.eventId);
   if (!event) throw new AppError('QR_INVALID', 'Invalid QR code');
-  if (!event.active) throw new AppError('EVENT_CLOSED', 'Time-in is closed for this event');
+  if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
 
-  // 3. Current Manila time is within the time-in window.
-  var now = new Date();
-  var today = formatManila_(now, 'yyyy-MM-dd');
-  var hhmm = formatManila_(now, 'HH:mm');
-  if (today < event.date || (today === event.date && hhmm < event.startTime)) {
-    throw new AppError('NOT_OPEN', 'Time-in has not started yet. It opens at ' + to12h_(event.startTime) + '.');
-  }
-  if (today > event.date || hhmm > event.endTime) {
-    throw new AppError('EVENT_CLOSED', 'Time-in is closed for this event');
-  }
-
-  // 4. Student exists.
+  // Student exists, and this is the phone they registered with.
   var student = findStudent_(studentId);
   if (!student) {
     throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
   }
-  // 4b. Only the phone the student registered with can time them in.
   if (student.deviceId !== deviceId) {
     throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
   }
 
-  // 5-7 run under the lock so two requests can't both pass the duplicate checks.
+  var now = new Date();
+  return {
+    event: event, student: student, studentId: studentId, deviceId: deviceId, now: now,
+    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm')
+  };
+}
+
+function actionTimeIn_(req) {
+  var s = verifyScan_(req);
+  var event = s.event, student = s.student, studentId = s.studentId, deviceId = s.deviceId, now = s.now;
+
+  // Current Manila time is within the time-in window.
+  if (s.today < event.date || (s.today === event.date && s.hhmm < event.startTime)) {
+    throw new AppError('NOT_OPEN', 'Time-in has not started yet. It opens at ' + to12h_(event.startTime) + '.');
+  }
+  if (s.today > event.date || s.hhmm > event.endTime) {
+    throw new AppError('EVENT_CLOSED', 'Time-in is closed for this event');
+  }
+
+  // Runs under the lock so two requests can't both pass the duplicate checks.
   return withLock_(function () {
     var sheet = getSheet_('attendance');
     var rows = readRows_(sheet, SHEETS.attendance.headers.length);
@@ -285,29 +298,74 @@ function actionTimeIn_(req) {
       if (String(row[6]) === deviceId) deviceUsedByOther = true;
     }
 
-    // 5. Already timed in: report the original time.
+    // Already timed in: report the original time.
     if (existing) {
-      var original = existing[2] instanceof Date ? formatManila_(existing[2], 'h:mm a') : String(existing[2]);
-      throw new AppError('ALREADY_TIMED_IN', 'Already timed in at ' + original);
+      throw new AppError('ALREADY_TIMED_IN', 'Already timed in at ' + shortTime_(existing[2]));
     }
-    // 6. One phone per student per event.
+    // One phone per student per event.
     if (deviceUsedByOther) {
       throw new AppError('DEVICE_USED', 'This phone was already used by another student for this event');
     }
 
-    // 7. Record it.
     appendRow_(sheet,
-      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId],
-      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@' });
+      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, ''],
+      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT });
 
     return {
       fullName: student.fullName,
       adviser: student.adviser,
       eventName: event.name,
-      timeIn: formatManila_(now, 'h:mm a'),
-      timeInFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a')
+      time: formatManila_(now, 'h:mm a'),
+      timeFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a')
     };
   });
+}
+
+/** Time-out: any time after the student's time-in, on the event day, while the event is active. */
+function actionTimeOut_(req) {
+  var s = verifyScan_(req);
+  var event = s.event, student = s.student, studentId = s.studentId, now = s.now;
+
+  if (s.today < event.date) throw new AppError('NOT_OPEN', 'This event has not started yet.');
+  if (s.today > event.date) throw new AppError('EVENT_CLOSED', 'Time-out is closed for this event');
+
+  return withLock_(function () {
+    var sheet = getSheet_('attendance');
+    ensureTimeOutHeader_(sheet);
+    var rows = readRows_(sheet, SHEETS.attendance.headers.length);
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (String(row[4]) !== event.eventId || String(row[5]) !== studentId) continue;
+
+      if (row[7] !== '' && row[7] !== null) {
+        throw new AppError('ALREADY_TIMED_OUT', 'Already timed out at ' + shortTime_(row[7]));
+      }
+      sheet.getRange(i + 2, 8).setNumberFormat(TIME_IN_FORMAT).setValue(now);
+      return {
+        fullName: student.fullName,
+        adviser: student.adviser,
+        eventName: event.name,
+        time: formatManila_(now, 'h:mm a'),
+        timeFull: formatManila_(now, 'MM/dd/yyyy hh:mm:ss a'),
+        timeIn: shortTime_(row[2])
+      };
+    }
+    throw new AppError('NOT_TIMED_IN', "You haven't timed in for this event yet. Tap Time In first.");
+  });
+}
+
+/** Sheets created before time-out existed have no "Time Out" header yet. */
+function ensureTimeOutHeader_(sheet) {
+  var cell = sheet.getRange(1, 8);
+  if (String(cell.getValue()) !== 'Time Out') {
+    cell.setValue('Time Out').setFontWeight('bold').setBackground('#e8eaed');
+    sheet.setColumnWidth(8, 200);
+  }
+}
+
+/** Date cell -> "8:14 AM"; anything else as text. */
+function shortTime_(v) {
+  return v instanceof Date ? formatManila_(v, 'h:mm a') : String(v);
 }
 
 // ============================================================================
@@ -475,15 +533,20 @@ function actionGetAttendance_(req) {
 
   var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
   var list = [];
+  var timedOut = 0;
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
     if (String(row[4]) !== eventId) continue;
     var t = row[2] instanceof Date ? row[2] : null;
+    var out = row[7] instanceof Date ? row[7] : null;
+    if (out) timedOut++;
     list.push({
       fullName: String(row[0]),
       adviser: String(row[1]),
       timeIn: t ? formatManila_(t, 'h:mm:ss a') : String(row[2]),
       timeInFull: t ? formatManila_(t, 'MM/dd/yyyy hh:mm:ss a') : String(row[2]),
+      timeOut: out ? formatManila_(out, 'h:mm:ss a') : String(row[7] || ''),
+      timeOutFull: out ? formatManila_(out, 'MM/dd/yyyy hh:mm:ss a') : String(row[7] || ''),
       studentId: String(row[5]),
       _ts: t ? t.getTime() : 0
     });
@@ -494,6 +557,7 @@ function actionGetAttendance_(req) {
   return {
     event: event,
     count: list.length,
+    timedOutCount: timedOut,
     rows: list,
     sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
   };

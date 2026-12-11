@@ -17,14 +17,19 @@ export type Student = {
   existing: boolean
 }
 
-export type TimeInResult = {
+export type ScanMode = 'in' | 'out'
+
+/** Result of a successful time-in or time-out. */
+export type ScanResult = {
   fullName: string
   adviser: string
   eventName: string
   /** e.g. "8:14 AM" (Asia/Manila) */
-  timeIn: string
+  time: string
   /** e.g. "12/11/2026 08:14:03 AM" */
-  timeInFull: string
+  timeFull: string
+  /** Time-out only: when they timed in, e.g. "7:42 AM" */
+  timeIn?: string
 }
 
 export type EventItem = {
@@ -59,12 +64,16 @@ export type AttendanceRow = {
   adviser: string
   timeIn: string
   timeInFull: string
+  /** Empty until the student times out. */
+  timeOut: string
+  timeOutFull: string
   studentId: string
 }
 
 export type AttendanceData = {
   event: EventItem
   count: number
+  timedOutCount: number
   rows: AttendanceRow[]
   sheetUrl: string
 }
@@ -192,7 +201,10 @@ export const api = {
     request<Student>('register', p, { timeoutMs: 30_000 }),
 
   timeIn: (p: { qr: string; studentId: string; deviceId: string }) =>
-    request<TimeInResult>('timeIn', p, { timeoutMs: 30_000 }),
+    request<ScanResult>('timeIn', p, { timeoutMs: 30_000 }),
+
+  timeOut: (p: { qr: string; studentId: string; deviceId: string }) =>
+    request<ScanResult>('timeOut', p, { timeoutMs: 30_000 }),
 
   // ---------- Admin actions ----------
 

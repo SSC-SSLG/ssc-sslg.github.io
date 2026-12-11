@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import type { Html5Qrcode } from 'html5-qrcode'
-import { Camera, CameraOff, CheckCircle2, Copy, ImageUp, Loader2, XCircle } from 'lucide-react'
+import { ArrowLeft, Camera, CameraOff, CheckCircle2, Copy, ImageUp, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { api, ApiError, errorMessage, type TimeInResult } from '@/lib/api'
+import { api, ApiError, errorMessage, type ScanMode, type ScanResult } from '@/lib/api'
 import { isInAppBrowser, isIOS } from '@/lib/browser'
 import { getDeviceId, type StudentProfile } from '@/lib/storage'
 import { cn } from '@/lib/utils'
@@ -13,7 +13,7 @@ const QR_PATTERN = /^ATT\|[A-Za-z0-9_-]{1,40}\|\d{1,12}\|[A-Za-z0-9_-]{16}$/
 
 type Phase = 'starting' | 'scanning' | 'submitting' | 'result' | 'camera-error'
 type CameraProblem = 'denied' | 'not-found' | 'in-use' | 'insecure' | 'unsupported' | 'other'
-type Result = { ok: true; data: TimeInResult } | { ok: false; message: string; hint?: string; code?: string }
+type Result = { ok: true; data: ScanResult } | { ok: false; message: string; hint?: string; code?: string }
 
 const loadLib = () => import('html5-qrcode')
 
@@ -28,7 +28,26 @@ function classifyCameraError(err: unknown): CameraProblem {
   return 'other'
 }
 
-export default function Scanner({ profile, onReset }: { profile: StudentProfile; onReset: () => void }) {
+const HINTS: Record<string, string> = {
+  ALREADY_TIMED_IN: 'Tap Time Out when you leave the event.',
+  NOT_TIMED_IN: 'Go back and tap Time In.',
+}
+
+export default function Scanner({
+  profile,
+  mode,
+  onDone,
+  onSuccess,
+  onReset,
+}: {
+  profile: StudentProfile
+  mode: ScanMode
+  /** Back to the home screen. */
+  onDone: () => void
+  onSuccess: (data: ScanResult) => void
+  onReset: () => void
+}) {
+  const label = mode === 'in' ? 'Time In' : 'Time Out'
   const [phase, setPhase] = useState<Phase>('starting')
   const [result, setResult] = useState<Result | null>(null)
   const [problem, setProblem] = useState<CameraProblem>('other')
@@ -77,13 +96,15 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
         return { ok: false, message: 'Invalid QR code', hint: 'Scan the QR code shown on the event screen.' }
       }
       try {
-        const data = await api.timeIn({ qr: text, studentId: profile.studentId, deviceId: getDeviceId() })
+        const send = mode === 'in' ? api.timeIn : api.timeOut
+        const data = await send({ qr: text, studentId: profile.studentId, deviceId: getDeviceId() })
         return { ok: true, data }
       } catch (err) {
-        return { ok: false, message: errorMessage(err), code: err instanceof ApiError ? err.code : undefined }
+        const code = err instanceof ApiError ? err.code : undefined
+        return { ok: false, message: errorMessage(err), code, hint: code ? HINTS[code] : undefined }
       }
     },
-    [profile.studentId],
+    [profile.studentId, mode],
   )
 
   const onDecoded = useRef<(text: string) => void>(() => {})
@@ -95,7 +116,10 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
     void runExclusive(stopCamera)
     void submitCode(text).then((r) => {
       if (!alive.current) return
-      if (r.ok) navigator.vibrate?.([80, 60, 80])
+      if (r.ok) {
+        navigator.vibrate?.([80, 60, 80])
+        onSuccess(r.data)
+      }
       setResult(r)
       setPhase('result')
     })
@@ -174,6 +198,7 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
       }
     }
     if (!alive.current) return
+    if (r.ok) onSuccess(r.data)
     setResult(r)
     setPhase('result')
   }
@@ -190,11 +215,16 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
   return (
     <div className="flex h-dvh flex-col bg-black text-white">
       {/* Header */}
-      <header className="shrink-0 bg-slate-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <p className="truncate text-lg font-bold leading-tight">{profile.fullName}</p>
+      <header className="flex shrink-0 items-center gap-2 bg-slate-900 px-2 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <button type="button" onClick={onDone} aria-label="Back" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:bg-white/10">
+          <ArrowLeft className="h-6 w-6" />
+        </button>
         {/* No "re-register" here: one phone belongs to one student. Only an organizer reset
             (deleting the student in the Sheet) brings back the Register form, via STUDENT_NOT_FOUND. */}
-        <p className="truncate text-sm text-slate-300">{profile.adviser}</p>
+        <div className="min-w-0">
+          <p className={cn('text-lg font-bold leading-tight', mode === 'in' ? 'text-green-400' : 'text-white')}>{label}</p>
+          <p className="truncate text-sm text-slate-300">{profile.fullName}</p>
+        </div>
       </header>
 
       {/* Camera */}
@@ -216,7 +246,7 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
         {(phase === 'starting' || phase === 'submitting') && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80">
             <Loader2 className="h-10 w-10 animate-spin" />
-            <p className="text-lg">{phase === 'starting' ? 'Starting camera…' : 'Timing you in…'}</p>
+            <p className="text-lg">{phase === 'starting' ? 'Starting camera…' : mode === 'in' ? 'Timing you in…' : 'Timing you out…'}</p>
           </div>
         )}
 
@@ -231,15 +261,16 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
           role="alert"
           className={cn(
             'fixed inset-0 z-40 flex flex-col items-center justify-center px-6 text-center pb-[env(safe-area-inset-bottom)]',
-            result.ok ? 'bg-green-600' : 'bg-red-600',
+            !result.ok ? 'bg-red-600' : mode === 'in' ? 'bg-green-600' : 'bg-slate-800',
           )}
         >
           {result.ok ? (
             <>
               <CheckCircle2 className="h-32 w-32" strokeWidth={2.5} />
-              <h2 className="mt-4 text-4xl font-extrabold">Timed in</h2>
+              <h2 className="mt-4 text-4xl font-extrabold">{mode === 'in' ? 'Timed in' : 'Timed out'}</h2>
               <p className="mt-3 text-xl font-semibold">{result.data.eventName}</p>
-              <p className="mt-1 text-5xl font-bold tabular-nums">{result.data.timeIn}</p>
+              <p className="mt-1 text-5xl font-bold tabular-nums">{result.data.time}</p>
+              {result.data.timeIn && <p className="mt-2 text-lg opacity-90">Timed in at {result.data.timeIn}</p>}
               <p className="mt-4 text-base opacity-90">{result.data.fullName}</p>
             </>
           ) : (
@@ -249,9 +280,20 @@ export default function Scanner({ profile, onReset }: { profile: StudentProfile;
               {result.hint && <p className="mt-3 text-lg opacity-95">{result.hint}</p>}
             </>
           )}
-          <Button size="lg" variant="outline" className="mt-10 w-full max-w-xs border-0 bg-white text-slate-900 hover:bg-white/90" onClick={scanAgain}>
-            Scan again
-          </Button>
+          {result.ok ? (
+            <Button size="lg" variant="outline" className="mt-10 w-full max-w-xs border-0 bg-white text-slate-900 hover:bg-white/90" onClick={onDone}>
+              Done
+            </Button>
+          ) : (
+            <>
+              <Button size="lg" variant="outline" className="mt-10 w-full max-w-xs border-0 bg-white text-slate-900 hover:bg-white/90" onClick={scanAgain}>
+                Scan again
+              </Button>
+              <Button size="lg" variant="outline" className="mt-3 w-full max-w-xs border-white/70 bg-transparent text-white hover:bg-white/10" onClick={onDone}>
+                Back
+              </Button>
+            </>
+          )}
           {!result.ok && result.code === 'STUDENT_NOT_FOUND' && (
             <button type="button" className="mt-4 min-h-12 text-base underline" onClick={() => setConfirmReset(true)}>
               Register again

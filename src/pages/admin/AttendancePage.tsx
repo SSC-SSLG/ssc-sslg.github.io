@@ -100,6 +100,8 @@ export default function AttendancePage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-lg">
                 <span className="text-3xl font-bold tabular-nums">{data.count}</span> timed in
+                <span className="mx-2 text-muted-foreground">·</span>
+                <span className="text-3xl font-bold tabular-nums">{data.timedOutCount ?? 0}</span> timed out
                 {query && rows.length !== data.count ? ` (${rows.length} shown)` : ''}
               </p>
               <a href={data.sheetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-1 text-sm font-medium underline">
@@ -114,12 +116,13 @@ export default function AttendancePage() {
                     <TableHead>Full name</TableHead>
                     <TableHead>Adviser</TableHead>
                     <TableHead className="text-right">Time in</TableHead>
+                    <TableHead className="text-right">Time out</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                         {data.count === 0 ? 'Nobody has timed in yet.' : 'No matches.'}
                       </TableCell>
                     </TableRow>
@@ -130,6 +133,9 @@ export default function AttendancePage() {
                         <TableCell className="font-medium">{r.fullName}</TableCell>
                         <TableCell>{r.adviser}</TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">{r.timeIn}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">
+                          {r.timeOut || <span className="text-muted-foreground">—</span>}
+                        </TableCell>
                       </TableRow>
                     ))
                   )}
