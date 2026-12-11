@@ -147,9 +147,10 @@ Open the printed URL (e.g. `http://localhost:5173/`). To test the camera on a re
 
 1. **Register once:** last name, first name, middle initial (optional), **Year Level** (1st–5th Year), **Department - Section** (e.g. `IT-1A`) and **Adviser (complete name)**. Everything except the middle initial is required.
 2. The home screen shows their name, year level, section and adviser, plus today's attendance.
-3. **Time In** shows when an event is open and they haven't timed in. After timing in, only **Time Out** shows. After timing out, no buttons show.
-4. If another event opens the same day, **Time In** comes back on its own (the phone checks every 2 minutes, and right away when the app is reopened).
-5. If the camera doesn't work, they tap **Camera not working? Show my QR to staff** and go to the staff line.
+3. **Time In** shows when an event is open and they haven't timed in. After timing in, only **Time Out** shows (once the super admin has opened it). After timing out, no buttons show. Both buttons show the **event name**, so students know which event they're scanning for.
+4. If the event has **requirements**, tapping **Time In** first shows a pop-up (e.g. *Please present your ticket and proof of enrollment.*); **OK, continue to scan** opens the scanner.
+5. If another event opens the same day, **Time In** comes back on its own (the phone checks every 2 minutes, and right away when the app is reopened).
+6. If the camera doesn't work, they tap **Camera not working? Show my QR to staff** and go to the staff line.
 
 Warnings students may see:
 - **Private / incognito tab:** the phone forgets them when the tab closes. They should use a normal tab.
@@ -160,13 +161,15 @@ Warnings students may see:
 
 The header shows whether you're logged in as **Super admin** or **Staff**. Staff only see the event list with the QR and scan buttons.
 
-**Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen says **"It's not yet time to time out."** (and switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out isn't open yet. Please wait until it's time to time out.". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
+**Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen shows **"It's not yet time to time out. Time Out hasn't been opened for this event. Please contact your administrator."** with no QR and no countdown (it switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out isn't open yet. Please wait until it's time to time out.". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
 
 | Page | What it does |
 |---|---|
 | **Events** (super admin) | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Open/Close Time Out**, **Time In QR**, **Time Out QR**, **Scan students**, **Edit** (name, date, time window, requirements; past attendance rows keep the old name) and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
 | **Students** (super admin) | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
+
+**Deactivated events:** while an event is deactivated, its QR screens show **"This event is deactivated. Scans are paused. Please contact your administrator."** instead of the QR, with no countdown. They come back by themselves when the event is activated again.
 
 **Several screens at once:** you can open the same event's QR on 4 or more devices (log in on each). Every screen shows the same code and the same countdown, so students can scan whichever line is shortest. The live count on each screen includes scans from all screens.
 
