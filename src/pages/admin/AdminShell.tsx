@@ -5,9 +5,9 @@ import { adminSession, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const links = [
-  { to: 'events', label: 'Events' },
-  { to: 'advisers', label: 'Advisers' },
-  { to: 'attendance', label: 'Attendance' },
+  { to: '/admin/events', label: 'Events' },
+  { to: '/admin/advisers', label: 'Advisers' },
+  { to: '/admin/attendance', label: 'Attendance' },
 ]
 
 export default function AdminShell() {

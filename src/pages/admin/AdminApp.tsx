@@ -15,11 +15,11 @@ export default function AdminApp() {
     <Routes>
       <Route path="display/:eventId" element={<QrDisplay />} />
       <Route element={<AdminShell />}>
-        <Route index element={<Navigate to="events" replace />} />
+        <Route index element={<Navigate to="/admin/events" replace />} />
         <Route path="events" element={<EventsPage />} />
         <Route path="advisers" element={<AdvisersPage />} />
         <Route path="attendance" element={<AttendancePage />} />
-        <Route path="*" element={<Navigate to="events" replace />} />
+        <Route path="*" element={<Navigate to="/admin/events" replace />} />
       </Route>
     </Routes>
   )
