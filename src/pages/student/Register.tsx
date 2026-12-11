@@ -147,7 +147,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
             maxLength={80}
             value={adviser}
             onChange={(e) => setAdviser(e.target.value)}
-            placeholder="Mrs. Santos"
+            placeholder="Maria L. Santos"
             required
           />
         </div>
