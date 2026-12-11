@@ -43,9 +43,11 @@ export type EventItem = {
   endTime: string
   active: boolean
   createdAt: string
+  /** What students must bring, shown when they tap Time In. Empty if none. */
+  requirements: string
 }
 
-export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime'>
+export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime' | 'requirements'>
 
 export type QrToken = {
   qr: string
@@ -83,6 +85,8 @@ export type StudentStatus = {
   records: StatusRecord[]
   /** An event open today that this student hasn't timed into yet. */
   canTimeIn: boolean
+  /** Requirements of those open events (only events that have some). */
+  requirements: { eventName: string; text: string }[]
 }
 
 export type StudentListItem = {

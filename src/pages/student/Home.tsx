@@ -6,6 +6,7 @@ import {
   LogIn,
   LogOut,
   QrCode,
+  ClipboardList,
   RefreshCw,
   UserX,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import {
   errorMessage,
   type ScanMode,
   type StatusRecord,
+  type StudentStatus,
 } from "@/lib/api";
 import { usePolling } from "@/hooks/usePolling";
 import { yearLevel } from "@/lib/name";
@@ -43,6 +45,8 @@ export default function Home({
 }) {
   const [records, setRecords] = useState<StatusRecord[] | null>(null);
   const [openEvent, setOpenEvent] = useState(false);
+  const [requirements, setRequirements] = useState<StudentStatus["requirements"]>([]);
+  const [showRequirements, setShowRequirements] = useState(false);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
 
@@ -56,6 +60,7 @@ export default function Home({
       });
       setRecords(s.records);
       setOpenEvent(s.canTimeIn);
+      setRequirements(s.requirements ?? []);
     } catch (err) {
       if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
         setNotFound(true);
@@ -76,6 +81,7 @@ export default function Home({
       });
       setRecords(s.records);
       setOpenEvent(s.canTimeIn);
+      setRequirements(s.requirements ?? []);
     } catch (err) {
       // The account was deleted while the app was open.
       if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
@@ -200,7 +206,9 @@ export default function Home({
         {canTimeIn && (
           <button
             type="button"
-            onClick={() => onScan("in")}
+            onClick={() =>
+              requirements.length ? setShowRequirements(true) : onScan("in")
+            }
             className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
           >
             <LogIn className="h-10 w-10 shrink-0" strokeWidth={2.5} />
@@ -246,6 +254,50 @@ export default function Home({
           </Button>
         )}
       </section>
+
+      {showRequirements && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="req-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center gap-3">
+              <ClipboardList className="h-7 w-7 shrink-0 text-green-600" />
+              <h2 id="req-title" className="text-xl font-bold">
+                Before you time in
+              </h2>
+            </div>
+            {requirements.map((r) => (
+              <div key={r.eventName} className="mt-4">
+                {requirements.length > 1 && (
+                  <p className="text-sm font-semibold">{r.eventName}</p>
+                )}
+                <p className="text-lg">{r.text}</p>
+              </div>
+            ))}
+            <div className="mt-6 flex flex-col gap-2">
+              <Button
+                size="lg"
+                autoFocus
+                onClick={() => {
+                  setShowRequirements(false);
+                  onScan("in");
+                }}
+              >
+                OK, continue to scan
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setShowRequirements(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

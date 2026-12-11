@@ -152,7 +152,7 @@ Warnings students may see:
 
 | Page | What it does |
 |---|---|
-| **Events** | Create events. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students** and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
+| **Events** | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students** and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
 | **Students** | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
 
@@ -166,7 +166,7 @@ Warnings students may see:
 |---|---|
 | **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section |
 | **Students** | Student ID, Last Name, First Name, MI, Full Name, Adviser, Device ID, Registered At, Year Level (1–5), Department - Section |
-| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At |
+| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements |
 
 New columns were added at the end, so older rows keep their positions (their new columns are blank). Headers are added automatically.
 

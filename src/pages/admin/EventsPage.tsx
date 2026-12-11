@@ -17,6 +17,7 @@ export default function EventsPage() {
   const [date, setDate] = useState(manilaToday)
   const [startTime, setStartTime] = useState('07:00')
   const [endTime, setEndTime] = useState('09:00')
+  const [requirements, setRequirements] = useState('')
   const [creating, setCreating] = useState(false)
   const [formError, setFormError] = useState('')
   const [toggling, setToggling] = useState<string | null>(null)
@@ -37,9 +38,10 @@ export default function EventsPage() {
     setCreating(true)
     setFormError('')
     try {
-      const created = await api.createEvent({ name: name.trim(), date, startTime, endTime })
+      const created = await api.createEvent({ name: name.trim(), date, startTime, endTime, requirements: requirements.trim() })
       setEvents((prev) => [created, ...(prev ?? [])])
       setName('')
+      setRequirements('')
     } catch (err) {
       setFormError(errorMessage(err))
     } finally {
@@ -105,6 +107,19 @@ export default function EventsPage() {
               <Label htmlFor="ev-end">Time-in ends</Label>
               <Input id="ev-end" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
             </div>
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <Label htmlFor="ev-req">Requirements (optional)</Label>
+              <textarea
+                id="ev-req"
+                rows={2}
+                maxLength={300}
+                value={requirements}
+                onChange={(e) => setRequirements(e.target.value)}
+                placeholder="Please present your ticket and proof of enrollment."
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <p className="text-xs text-muted-foreground">Students see this when they tap Time In.</p>
+            </div>
             {formError && <p className="text-sm text-destructive sm:col-span-2">{formError}</p>}
             <Button type="submit" disabled={creating} className="sm:col-span-2 sm:justify-self-start">
               {creating ? <Loader2 className="animate-spin" /> : <Plus />} Create event
@@ -135,6 +150,7 @@ export default function EventsPage() {
                 <p className="text-sm text-muted-foreground">
                   {formatDate(ev.date)} · {to12h(ev.startTime)} – {to12h(ev.endTime)}
                 </p>
+                {ev.requirements && <p className="mt-1 text-sm">Requirements: {ev.requirements}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" disabled={toggling === ev.eventId} onClick={() => void toggle(ev)}>

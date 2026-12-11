@@ -38,15 +38,15 @@ var SHEETS = {
   },
   events: {
     name: 'Events',
-    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At'],
-    widths: [130, 260, 110, 90, 90, 70, 200]
+    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At', 'Requirements'],
+    widths: [130, 260, 110, 90, 90, 70, 200, 320]
   }
 };
 
 // Year levels 1-5, stored as the number; the app shows "1st Year" etc.
 var GRADES = ['1', '2', '3', '4', '5'];
 
-var LIMITS = { personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
+var LIMITS = { requirements: 300, personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
 
 var CACHE_KEYS = { events: 'events_v1' };
 
@@ -424,8 +424,12 @@ function actionGetStatus_(req) {
   // Time In is offered while an event open today has no time-in from this student.
   var attended = {};
   records.forEach(function (r) { attended[r.eventId] = true; });
-  var canTimeIn = Object.keys(todays).some(function (id) { return todays[id].active && !attended[id]; });
-  return { today: today, records: records, canTimeIn: canTimeIn };
+  var open = Object.keys(todays).filter(function (id) { return todays[id].active && !attended[id]; });
+  // What to bring, for the events this student can still time in to.
+  var requirements = open
+    .filter(function (id) { return todays[id].requirements; })
+    .map(function (id) { return { eventName: todays[id].name, text: todays[id].requirements }; });
+  return { today: today, records: records, canTimeIn: open.length > 0, requirements: requirements };
 }
 
 /** Date cell -> "8:14 AM"; anything else as text. */
@@ -498,6 +502,8 @@ function actionCreateEvent_(req) {
   var date = requireString_(req.date, 'Date', 10);
   var startTime = requireString_(req.startTime, 'Start time', 5);
   var endTime = requireString_(req.endTime, 'End time', 5);
+  // Shown to students when they tap Time In, e.g. "Please present your ticket and proof of enrollment".
+  var requirements = cleanText_(optionalString_(req.requirements, 'Requirements', LIMITS.requirements));
 
   if (!name) throw new AppError('VALIDATION', 'Event name is required.');
   if (!isValidDate_(date)) throw new AppError('VALIDATION', 'Date must be a valid date (YYYY-MM-DD).');
@@ -508,12 +514,14 @@ function actionCreateEvent_(req) {
   var event = {
     eventId: 'E' + randomHex_(10).toUpperCase(),
     name: name, date: date, startTime: startTime, endTime: endTime,
-    active: true, createdAt: new Date().toISOString()
+    active: true, createdAt: new Date().toISOString(), requirements: requirements
   };
   withLock_(function () {
-    appendRow_(getSheet_('events'),
-      [event.eventId, name, date, startTime, endTime, true, new Date()],
-      { 1: '@', 3: '@', 4: '@', 5: '@', 7: TIME_IN_FORMAT });
+    var sheet = getSheet_('events');
+    ensureHeaders_(sheet, 'events');
+    appendRow_(sheet,
+      [event.eventId, name, date, startTime, endTime, true, new Date(), requirements],
+      { 1: '@', 3: '@', 4: '@', 5: '@', 7: TIME_IN_FORMAT, 8: '@' });
   });
   CacheService.getScriptCache().remove(CACHE_KEYS.events);
   return event;
@@ -708,7 +716,8 @@ function getEvents_() {
       startTime: normalizeTime_(row[3]),
       endTime: normalizeTime_(row[4]),
       active: isTrue_(row[5]),
-      createdAt: row[6] instanceof Date ? row[6].toISOString() : String(row[6])
+      createdAt: row[6] instanceof Date ? row[6].toISOString() : String(row[6]),
+      requirements: String(row[7] || '').trim()
     });
   }
   var serialized = JSON.stringify(list);
