@@ -307,15 +307,23 @@ function timeIn_(s) {
   return withLock_(function () {
     var sheet = getSheet_('attendance');
     ensureHeaders_(sheet, 'attendance');
-    var rows = eventRows_(sheet, event.eventId).rows;
+    var found = eventRows_(sheet, event.eventId);
+    var rows = found.rows;
     var existing = null;
-    var deviceUsedByOther = false;
+    var deviceRow = -1;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (String(row[4]) !== event.eventId) continue;
       if (String(row[5]) === studentId) { existing = row; break; }
       // Staff scans of a student whose phone was reset carry no device ID: nothing to compare.
-      if (deviceId && String(row[6]) === deviceId) deviceUsedByOther = true;
+      if (deviceId && String(row[6]) === deviceId) deviceRow = i;
+    }
+    var deviceUsedByOther = deviceRow >= 0;
+    // That row's account was deleted and re-registered on this same phone: it's this student's.
+    // Move the row to the new account so Time Out works, instead of blocking them.
+    if (!existing && deviceUsedByOther && !findStudent_(String(rows[deviceRow][5]))) {
+      sheet.getRange(found.start + deviceRow, 6).setNumberFormat('@').setValue(studentId);
+      existing = rows[deviceRow];
     }
 
     // Already timed in: report the original time.
@@ -419,7 +427,10 @@ function actionGetStatus_(req) {
   var records = [];
   var sheet = getSheet_('attendance');
   var rows = [];
-  Object.keys(todays).forEach(function (id) { rows = rows.concat(eventRows_(sheet, id).rows); });
+  // Each read runs to the bottom of the sheet and can include later events' rows: keep only this event's.
+  Object.keys(todays).forEach(function (id) {
+    rows = rows.concat(eventRows_(sheet, id).rows.filter(function (row) { return String(row[4]) === id; }));
+  });
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
     var event = todays[String(row[4])];
@@ -437,7 +448,12 @@ function actionGetStatus_(req) {
   // Time In is offered while an event open today has no time-in from this student.
   var attended = {};
   records.forEach(function (r) { attended[r.eventId] = true; });
-  var open = Object.keys(todays).filter(function (id) { return todays[id].active && todays[id].timeInOpen && !attended[id]; });
+  // Same rules timeIn_ applies, so the button never leads to a scan that is bound to fail.
+  var hhmm = formatManila_(new Date(), 'HH:mm');
+  var open = Object.keys(todays).filter(function (id) {
+    var e = todays[id];
+    return e.active && e.timeInOpen && hhmm >= e.startTime && hhmm <= e.endTime && !attended[id];
+  });
   // What to bring, for the events this student can still time in to.
   var requirements = open
     .filter(function (id) { return todays[id].requirements; })

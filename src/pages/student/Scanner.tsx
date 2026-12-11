@@ -32,6 +32,9 @@ const HINTS: Record<string, string> = {
   ALREADY_TIMED_IN: 'Tap Time Out when you leave the event.',
   QR_WRONG_KIND: 'Your organizer shows a separate QR code for Time In and for Time Out.',
   NOT_TIMED_IN: 'Go back and tap Time In.',
+  TIME_IN_CLOSED: 'Please wait until your organizer opens Time In.',
+  TIME_OUT_CLOSED: "Please wait until it's time to time out.",
+  NOT_OPEN: 'Try again when the event starts.',
 }
 
 export default function Scanner({

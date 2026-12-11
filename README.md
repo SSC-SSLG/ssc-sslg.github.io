@@ -220,7 +220,7 @@ New columns were added at the end, so older rows keep their positions (their new
 - **One phone per student:** a phone that registered a student can't register anyone else, a student can't register on a second phone, and time-ins only count from the student's own phone. If a student **changes or loses their phone**, either:
   - **Admin → Students → Delete** their account; they register again (past attendance stays in the sheet under their old record), or
   - in the **Students** sheet, **clear their Device ID cell**; their next registration on the new phone (same name, year level and section) binds to the same record.
-- **Deleting a student during an event:** if they already timed in and re-register on the same phone, they can't time in again for that event (the phone was already used). Delete accounts outside a running event.
+- **Deleting a student during an event:** if they already timed in and re-register on the same phone, their earlier time-in moves to the new account: Time In says "Already timed in" and Time Out works as usual. (On a different phone, the old time-in stays under the deleted account.)
 - **Deleting an event:** students scanning its QR get "Invalid QR code". Deactivate it instead if you only want to pause scanning.
 - **Changing passwords:** edit `ADMIN_PASSWORD` (staff) or `SUPER_ADMIN_PASSWORD` in Script Properties. No redeploy is needed. People already logged in stay logged in until their 8-hour session ends.
 - **Forcing all QR codes to change** (e.g. if you think the secret leaked): delete `QR_SECRET` in Script Properties and run `setup()` again.
