@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { AlertTriangle, ArrowLeft, LogIn, LogOut, Maximize, WifiOff } from 'lucide-react'
 import { api, ApiError, errorMessage, type QrToken, type ScanMode } from '@/lib/api'
-import { to12h } from '@/lib/time'
+import { formatDate, to12h } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 const COUNT_REFRESH_MS = 10_000
@@ -127,9 +127,9 @@ export default function QrDisplay() {
   const secondsLeft = Math.ceil(msLeft / 1000)
   const progress = msLeft / periodMs
 
-  // No usable code while the event is deactivated or Time Out isn't open: hide the QR and its timer.
-  const inactive = !!token && !token.active
-  const paused = !!closed || inactive
+  // No usable code (scans would be rejected): show why instead of the QR and its timer.
+  const pause = pauseReason(token, kind, closed, serverNow)
+  const paused = !!pause
 
   const goFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -184,17 +184,11 @@ export default function QrDisplay() {
 
       <div className="flex flex-1 flex-col items-center justify-center gap-8 p-6 lg:flex-row lg:gap-16">
         <div className="relative flex aspect-square w-[min(85vw,72vh)] items-center justify-center">
-          {closed ? (
+          {pause ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl bg-amber-50 p-6 text-center text-amber-900">
               <AlertTriangle className="h-12 w-12" />
-              <p className="text-2xl font-bold">{closed}</p>
-              <p className="text-lg">Time Out hasn't been opened for this event. Please contact your administrator.</p>
-            </div>
-          ) : inactive ? (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl bg-amber-50 p-6 text-center text-amber-900">
-              <AlertTriangle className="h-12 w-12" />
-              <p className="text-2xl font-bold">This event is deactivated.</p>
-              <p className="text-lg">Scans are paused. Please contact your administrator.</p>
+              <p className="text-2xl font-bold">{pause.title}</p>
+              <p className="text-lg">{pause.body}</p>
             </div>
           ) : img && !stale ? (
             <img src={img} alt={kind === 'in' ? 'Time In QR code' : 'Time Out QR code'} className="h-full w-full [image-rendering:pixelated]" />
@@ -279,4 +273,36 @@ function Countdown({ seconds, progress }: { seconds: number; progress: number })
       </div>
     </div>
   )
+}
+
+/** Manila date and time ("2026-12-11", "07:05") for a moment in ms. The Philippines has no DST. */
+export function manilaParts(ms: number): { date: string; hhmm: string } {
+  const iso = new Date(ms + 8 * 3600_000).toISOString()
+  return { date: iso.slice(0, 10), hhmm: iso.slice(11, 16) }
+}
+
+/** Why this screen can't show a usable code right now (same rules the server applies to scans), or null. */
+export function pauseReason(
+  token: QrToken | null,
+  kind: ScanMode,
+  closedMessage: string,
+  serverNow: number,
+): { title: string; body: string } | null {
+  if (closedMessage) {
+    return { title: closedMessage, body: "Time Out hasn't been opened for this event. Please contact your administrator." }
+  }
+  if (!token) return null
+  if (!token.active) return { title: 'This event is deactivated.', body: 'Scans are paused. Please contact your administrator.' }
+  if (kind !== 'in') return null
+  const { date, hhmm } = manilaParts(serverNow)
+  if (date < token.date || (date === token.date && hhmm < token.startTime)) {
+    return {
+      title: "Time In hasn't started yet.",
+      body: `It opens at ${to12h(token.startTime)}${date === token.date ? '' : ` on ${formatDate(token.date)}`}.`,
+    }
+  }
+  if (date > token.date || hhmm > token.endTime) {
+    return { title: 'Time In has ended.', body: `It closed at ${to12h(token.endTime)}. Please contact your administrator.` }
+  }
+  return null
 }

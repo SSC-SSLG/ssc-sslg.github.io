@@ -169,7 +169,7 @@ The header shows whether you're logged in as **Super admin** or **Staff**. Staff
 | **Students** (super admin) | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
 
-**Deactivated events:** while an event is deactivated, its QR screens show **"This event is deactivated. Scans are paused. Please contact your administrator."** instead of the QR, with no countdown. They come back by themselves when the event is activated again.
+**Deactivated events:** while an event is deactivated, its QR screens show **"This event is deactivated. Scans are paused. Please contact your administrator."** instead of the QR, with no countdown. They come back by themselves when the event is activated again. Likewise, outside the event's time-in window the **Time In QR** screen shows **"Time In hasn't started yet. It opens at 7:00 AM."** or **"Time In has ended."** instead of the QR, and the QR appears by itself when the window opens.
 
 **Several screens at once:** you can open the same event's QR on 4 or more devices (log in on each). Every screen shows the same code and the same countdown, so students can scan whichever line is shortest. The live count on each screen includes scans from all screens.
 
