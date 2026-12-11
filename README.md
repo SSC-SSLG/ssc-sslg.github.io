@@ -152,7 +152,7 @@ Warnings students may see:
 
 | Page | What it does |
 |---|---|
-| **Events** | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students** and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
+| **Events** | Create events, optionally with **Requirements** (e.g. *Please present your ticket and proof of enrollment.*), which students see in a pop-up when they tap **Time In**. Each event has **Activate/Deactivate**, **Time In QR**, **Time Out QR**, **Scan students**, **Edit** (name, date, time window, requirements; past attendance rows keep the old name) and **Delete** (🗑). Deleting an event stops its QR codes; attendance already recorded stays in the sheet. |
 | **Students** | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
 

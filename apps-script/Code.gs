@@ -126,6 +126,7 @@ var ADMIN_ACTIONS = {
   getEvents: actionGetEvents_,
   createEvent: actionCreateEvent_,
   setEventActive: actionSetEventActive_,
+  updateEvent: actionUpdateEvent_,
   deleteEvent: actionDeleteEvent_,
   getQrToken: actionGetQrToken_,
   getSheetUrl: actionGetSheetUrl_,
@@ -497,19 +498,27 @@ function actionGetEvents_() {
   });
 }
 
-function actionCreateEvent_(req) {
-  var name = cleanText_(requireString_(req.name, 'Event name', LIMITS.eventName));
-  var date = requireString_(req.date, 'Date', 10);
-  var startTime = requireString_(req.startTime, 'Start time', 5);
-  var endTime = requireString_(req.endTime, 'End time', 5);
-  // Shown to students when they tap Time In, e.g. "Please present your ticket and proof of enrollment".
-  var requirements = cleanText_(optionalString_(req.requirements, 'Requirements', LIMITS.requirements));
+/** Checks the editable event fields (shared by create and update). */
+function readEventFields_(req) {
+  var f = {
+    name: cleanText_(requireString_(req.name, 'Event name', LIMITS.eventName)),
+    date: requireString_(req.date, 'Date', 10),
+    startTime: requireString_(req.startTime, 'Start time', 5),
+    endTime: requireString_(req.endTime, 'End time', 5),
+    // Shown to students when they tap Time In, e.g. "Please present your ticket and proof of enrollment".
+    requirements: cleanText_(optionalString_(req.requirements, 'Requirements', LIMITS.requirements))
+  };
+  if (!f.name) throw new AppError('VALIDATION', 'Event name is required.');
+  if (!isValidDate_(f.date)) throw new AppError('VALIDATION', 'Date must be a valid date (YYYY-MM-DD).');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.startTime)) throw new AppError('VALIDATION', 'Start time must be HH:mm.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.endTime)) throw new AppError('VALIDATION', 'End time must be HH:mm.');
+  if (f.startTime >= f.endTime) throw new AppError('VALIDATION', 'End time must be after start time.');
+  return f;
+}
 
-  if (!name) throw new AppError('VALIDATION', 'Event name is required.');
-  if (!isValidDate_(date)) throw new AppError('VALIDATION', 'Date must be a valid date (YYYY-MM-DD).');
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) throw new AppError('VALIDATION', 'Start time must be HH:mm.');
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) throw new AppError('VALIDATION', 'End time must be HH:mm.');
-  if (startTime >= endTime) throw new AppError('VALIDATION', 'End time must be after start time.');
+function actionCreateEvent_(req) {
+  var f = readEventFields_(req);
+  var name = f.name, date = f.date, startTime = f.startTime, endTime = f.endTime, requirements = f.requirements;
 
   var event = {
     eventId: 'E' + randomHex_(10).toUpperCase(),
@@ -525,6 +534,28 @@ function actionCreateEvent_(req) {
   });
   CacheService.getScriptCache().remove(CACHE_KEYS.events);
   return event;
+}
+
+/** Changes an event's name, date, time window and requirements. Past attendance rows keep the old name. */
+function actionUpdateEvent_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var f = readEventFields_(req);
+  var found = withLock_(function () {
+    var sheet = getSheet_('events');
+    ensureHeaders_(sheet, 'events');
+    var rows = readRows_(sheet, 1);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === eventId) {
+        sheet.getRange(i + 2, 2, 1, 4).setNumberFormat('@').setValues([[f.name, f.date, f.startTime, f.endTime].map(safeCell_)]);
+        sheet.getRange(i + 2, 8).setNumberFormat('@').setValue(safeCell_(f.requirements));
+        return true;
+      }
+    }
+    return false;
+  });
+  if (!found) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
+  CacheService.getScriptCache().remove(CACHE_KEYS.events);
+  return findEvent_(eventId);
 }
 
 function actionSetEventActive_(req) {
