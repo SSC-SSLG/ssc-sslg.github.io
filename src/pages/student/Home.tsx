@@ -95,6 +95,10 @@ export default function Home({
   }, [profile.studentId]);
 
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
+  // Events the student can time out of now (shown on the Time Out button).
+  const timeOutEvents = (records ?? [])
+    .filter((r) => r.active && !r.timeOut && r.timeOutOpen)
+    .map((r) => r.eventName);
   const canTimeOut = !!records?.some(
     (r) => r.active && !r.timeOut && r.timeOutOpen,
   );
@@ -245,14 +249,20 @@ export default function Home({
           <button
             type="button"
             onClick={() => onScan("out")}
-            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
+            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 py-4 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
           >
             <LogOut className="h-10 w-10 shrink-0" strokeWidth={2.5} />
             <span>
               <span className="block text-3xl font-extrabold">Time Out</span>
-              <span className="block text-base opacity-90">
-                When you leave the event
-              </span>
+              {timeOutEvents.length > 0 ? (
+                <span className="block break-words text-lg font-semibold">
+                  {timeOutEvents.join(" · ")}
+                </span>
+              ) : (
+                <span className="block text-base opacity-90">
+                  When you leave the event
+                </span>
+              )}
             </span>
           </button>
         )}
