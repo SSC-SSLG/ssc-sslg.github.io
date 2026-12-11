@@ -13,6 +13,9 @@ export type Student = {
   firstName: string
   mi: string
   fullName: string
+  grade: string
+  section: string
+  adviser: string
   existing: boolean
 }
 
@@ -85,6 +88,10 @@ export type StudentStatus = {
 export type StudentListItem = {
   studentId: string
   fullName: string
+  /** Empty for students who registered before these fields existed. */
+  grade: string
+  section: string
+  adviser: string
   /** e.g. "12/11/2026 8:14 AM" */
   registeredAt: string
   /** False after an organizer cleared their Device ID in the sheet. */
@@ -209,7 +216,7 @@ async function request<T>(action: string, params: Record<string, unknown> = {}, 
 
 export const api = {
 
-  register: (p: { lastName: string; firstName: string; mi: string; deviceId: string }) =>
+  register: (p: { lastName: string; firstName: string; mi: string; grade: string; section: string; adviser: string; deviceId: string }) =>
     request<Student>('register', p, { timeoutMs: 30_000 }),
 
   timeIn: (p: { qr: string; studentId: string; deviceId: string }) =>

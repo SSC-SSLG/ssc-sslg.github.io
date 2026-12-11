@@ -4,6 +4,10 @@
 export type StudentProfile = {
   studentId: string
   fullName: string
+  /** Missing for students who registered before these fields existed. */
+  grade?: string
+  section?: string
+  adviser?: string
   registeredAt: string
 }
 
@@ -53,7 +57,14 @@ export function getProfile(): StudentProfile | null {
   try {
     const p = JSON.parse(raw) as Partial<StudentProfile>
     if (typeof p.studentId === 'string' && typeof p.fullName === 'string') {
-      return { studentId: p.studentId, fullName: p.fullName, registeredAt: p.registeredAt ?? '' }
+      return {
+        studentId: p.studentId,
+        fullName: p.fullName,
+        grade: p.grade,
+        section: p.section,
+        adviser: p.adviser,
+        registeredAt: p.registeredAt ?? '',
+      }
     }
   } catch {
     /* corrupted: treat as not registered */

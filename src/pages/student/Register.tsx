@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { api, errorMessage } from '@/lib/api'
 import { buildFullName, cleanInitial } from '@/lib/name'
 import { getDeviceId, type StudentProfile } from '@/lib/storage'
@@ -11,6 +12,9 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   const [lastName, setLastName] = useState('')
   const [firstName, setFirstName] = useState('')
   const [mi, setMi] = useState('')
+  const [grade, setGrade] = useState('')
+  const [section, setSection] = useState('')
+  const [adviser, setAdviser] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -23,7 +27,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   }, [])
 
   const preview = buildFullName(lastName, firstName, mi)
-  const canSubmit = !!preview && !submitting
+  const canSubmit = !!preview && !!grade && !!section.trim() && !!adviser.trim() && !submitting
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -31,8 +35,23 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
     setSubmitting(true)
     setError('')
     try {
-      const s = await api.register({ lastName, firstName, mi, deviceId: getDeviceId() })
-      onRegistered({ studentId: s.studentId, fullName: s.fullName, registeredAt: new Date().toISOString() })
+      const s = await api.register({
+        lastName,
+        firstName,
+        mi,
+        grade,
+        section: section.trim(),
+        adviser: adviser.trim(),
+        deviceId: getDeviceId(),
+      })
+      onRegistered({
+        studentId: s.studentId,
+        fullName: s.fullName,
+        grade: s.grade,
+        section: s.section,
+        adviser: s.adviser,
+        registeredAt: new Date().toISOString(),
+      })
     } catch (err) {
       setError(errorMessage(err))
       setSubmitting(false)
@@ -91,9 +110,57 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
           />
         </div>
 
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="grade">Grade *</Label>
+          <NativeSelect id="grade" value={grade} onChange={(e) => setGrade(e.target.value)} required>
+            <option value="" disabled>
+              Choose your grade
+            </option>
+            {['7', '8', '9', '10', '11', '12'].map((g) => (
+              <option key={g} value={g}>
+                Grade {g}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="section">Section *</Label>
+          <Input
+            id="section"
+            autoComplete="off"
+            autoCapitalize="words"
+            maxLength={50}
+            value={section}
+            onChange={(e) => setSection(e.target.value)}
+            placeholder="Rizal"
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="adviser">Adviser *</Label>
+          <Input
+            id="adviser"
+            autoComplete="off"
+            autoCapitalize="words"
+            maxLength={80}
+            value={adviser}
+            onChange={(e) => setAdviser(e.target.value)}
+            placeholder="Mrs. Santos"
+            required
+          />
+        </div>
+
         <div className="rounded-md bg-muted px-4 py-3">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">You will appear as</p>
           <p className="mt-1 min-h-6 text-lg font-semibold">{preview || '—'}</p>
+          {grade && section.trim() && (
+            <p className="text-sm text-muted-foreground">
+              Grade {grade} – {section.trim()}
+              {adviser.trim() && ` · ${adviser.trim()}`}
+            </p>
+          )}
         </div>
 
         {error && (

@@ -27,15 +27,14 @@ var MAX_BODY_CHARS = 5000;
 var SHEETS = {
   attendance: {
     name: 'Attendance',
-    // 'Adviser' is no longer used (left blank); the column stays so existing rows keep their positions.
-    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out'],
-    widths: [240, 220, 200, 220, 130, 280, 280, 200]
+    // New columns go at the end so existing rows keep their positions.
+    headers: ['Full Name', 'Adviser', 'Time In', 'Event Name', 'Event ID', 'Student ID', 'Device ID', 'Time Out', 'Grade', 'Section'],
+    widths: [240, 220, 200, 220, 130, 280, 280, 200, 70, 160]
   },
   students: {
     name: 'Students',
-    // 'Adviser' is no longer used (left blank), kept for column positions.
-    headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At'],
-    widths: [280, 150, 150, 40, 240, 220, 280, 200]
+    headers: ['Student ID', 'Last Name', 'First Name', 'MI', 'Full Name', 'Adviser', 'Device ID', 'Registered At', 'Grade', 'Section'],
+    widths: [280, 150, 150, 40, 240, 220, 280, 200, 70, 160]
   },
   events: {
     name: 'Events',
@@ -44,7 +43,9 @@ var SHEETS = {
   }
 };
 
-var LIMITS = { personName: 50, eventName: 100, qr: 120, password: 200 };
+var GRADES = ['7', '8', '9', '10', '11', '12'];
+
+var LIMITS = { personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
 
 var CACHE_KEYS = { events: 'events_v1' };
 
@@ -70,11 +71,13 @@ function setup() {
   att.getRange('C2:C').setNumberFormat(TIME_IN_FORMAT);
   att.getRange('E2:G').setNumberFormat('@');
   att.getRange('H2:H').setNumberFormat(TIME_IN_FORMAT);
+  att.getRange('I2:J').setNumberFormat('@');
 
   var stu = ss.getSheetByName(SHEETS.students.name);
   stu.getRange('A2:A').setNumberFormat('@');
   stu.getRange('G2:G').setNumberFormat('@');
   stu.getRange('H2:H').setNumberFormat(TIME_IN_FORMAT);
+  stu.getRange('I2:J').setNumberFormat('@');
 
   var ev = ss.getSheetByName(SHEETS.events.name);
   ev.getRange('A2:A').setNumberFormat('@');
@@ -167,24 +170,32 @@ function actionRegister_(req) {
   var lastName = properCase_(requireString_(req.lastName, 'Last name', LIMITS.personName));
   var firstName = properCase_(requireString_(req.firstName, 'First name', LIMITS.personName));
   var mi = cleanInitial_(optionalString_(req.mi, 'Middle initial', 5));
+  var grade = requireString_(req.grade, 'Grade', 2);
+  var section = cleanText_(requireString_(req.section, 'Section', LIMITS.section));
+  var adviser = cleanText_(requireString_(req.adviser, 'Adviser', LIMITS.adviser));
   var deviceId = requireId_(req.deviceId, 'Device ID');
 
   if (!lastName) throw new AppError('VALIDATION', 'Last name must contain letters.');
   if (!firstName) throw new AppError('VALIDATION', 'First name must contain letters.');
+  if (GRADES.indexOf(grade) < 0) throw new AppError('VALIDATION', 'Choose your grade.');
+  if (!section) throw new AppError('VALIDATION', 'Section is required.');
+  if (!adviser) throw new AppError('VALIDATION', 'Adviser is required.');
 
   var fullName = buildFullName_(lastName, firstName, mi);
-  // A student is identified by full name: two students with the same name and MI share one registration.
-  var key = fullName.toUpperCase();
+  // A student is identified by name + grade + section (case-insensitive).
+  var keyOf = function (name, g, sec) { return (name + '|' + g + '|' + sec).toUpperCase(); };
+  var key = keyOf(fullName, grade, section);
 
   // One phone = one student, for good. A student who changes phones is reset by the organizer:
   // clear their "Device ID" cell in the Students sheet (keeps their history), then they register on the new phone.
   return withLock_(function () {
     var sheet = getSheet_('students');
+    ensureHeaders_(sheet, 'students');
     var rows = readRows_(sheet, SHEETS.students.headers.length);
     var toResult = function (row) {
       return {
         studentId: String(row[0]), lastName: String(row[1]), firstName: String(row[2]), mi: String(row[3]),
-        fullName: String(row[4]), existing: true
+        fullName: String(row[4]), adviser: String(row[5]), grade: String(row[8]), section: String(row[9]), existing: true
       };
     };
 
@@ -196,7 +207,7 @@ function actionRegister_(req) {
     // 2. This student is already registered: only allowed if the organizer has cleared their phone.
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
-      if (String(row[4]).toUpperCase() === key) {
+      if (keyOf(String(row[4]), String(row[8]), String(row[9])) === key) {
         if (String(row[6]).trim()) {
           throw new AppError('ALREADY_REGISTERED',
             'You are already registered on another phone. If you changed phones, ask your organizer to reset your registration.');
@@ -208,11 +219,11 @@ function actionRegister_(req) {
 
     var studentId = Utilities.getUuid();
     appendRow_(sheet,
-      [studentId, lastName, firstName, mi, fullName, '', deviceId, new Date()],
-      { 1: '@', 7: '@', 8: TIME_IN_FORMAT });
+      [studentId, lastName, firstName, mi, fullName, adviser, deviceId, new Date(), grade, section],
+      { 1: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@' });
     return {
       studentId: studentId, lastName: lastName, firstName: firstName, mi: mi,
-      fullName: fullName, existing: false
+      fullName: fullName, adviser: adviser, grade: grade, section: section, existing: false
     };
   });
 }
@@ -277,6 +288,7 @@ function actionTimeIn_(req) {
   // Runs under the lock so two requests can't both pass the duplicate checks.
   return withLock_(function () {
     var sheet = getSheet_('attendance');
+    ensureHeaders_(sheet, 'attendance');
     var rows = eventRows_(sheet, event.eventId).rows;
     var existing = null;
     var deviceUsedByOther = false;
@@ -297,8 +309,8 @@ function actionTimeIn_(req) {
     }
 
     appendRow_(sheet,
-      [student.fullName, '', now, event.name, event.eventId, studentId, deviceId, ''],
-      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT });
+      [student.fullName, student.adviser, now, event.name, event.eventId, studentId, deviceId, '', student.grade, student.section],
+      { 3: TIME_IN_FORMAT, 5: '@', 6: '@', 7: '@', 8: TIME_IN_FORMAT, 9: '@', 10: '@' });
 
     return {
       fullName: student.fullName,
@@ -319,7 +331,7 @@ function actionTimeOut_(req) {
 
   return withLock_(function () {
     var sheet = getSheet_('attendance');
-    ensureTimeOutHeader_(sheet);
+    ensureHeaders_(sheet, 'attendance');
     var found = eventRows_(sheet, event.eventId);
     var rows = found.rows;
     for (var i = 0; i < rows.length; i++) {
@@ -342,13 +354,18 @@ function actionTimeOut_(req) {
   });
 }
 
-/** Sheets created before time-out existed have no "Time Out" header yet. */
-function ensureTimeOutHeader_(sheet) {
-  var cell = sheet.getRange(1, 8);
-  if (String(cell.getValue()) !== 'Time Out') {
-    cell.setValue('Time Out').setFontWeight('bold').setBackground('#e8eaed');
-    sheet.setColumnWidth(8, 200);
+/** Sheets created before a column was added lack its header: (re)write the header row once. */
+function ensureHeaders_(sheet, key) {
+  var cache = CacheService.getScriptCache();
+  var def = SHEETS[key];
+  var n = def.headers.length;
+  var flag = 'hdr_' + key + '_' + n; // skip the sheet read on every scan
+  if (cache.get(flag)) return;
+  if (String(sheet.getRange(1, n).getValue()) !== def.headers[n - 1]) {
+    sheet.getRange(1, 1, 1, n).setValues([def.headers]).setFontWeight('bold').setBackground('#e8eaed');
+    def.widths.forEach(function (w, i) { sheet.setColumnWidth(i + 1, w); });
   }
+  cache.put(flag, '1', 21600);
 }
 
 /**
@@ -559,6 +576,9 @@ function actionGetStudents_() {
     list.push({
       studentId: String(row[0]),
       fullName: String(row[4]),
+      grade: String(row[8]),
+      section: String(row[9]),
+      adviser: String(row[5]),
       registeredAt: row[7] instanceof Date ? formatManila_(row[7], 'MM/dd/yyyy h:mm a') : String(row[7]),
       hasPhone: !!String(row[6]).trim()
     });
@@ -617,10 +637,14 @@ function findEvent_(eventId) {
 }
 
 function findStudent_(studentId) {
-  var rows = readRows_(getSheet_('students'), 7);
+  var rows = readRows_(getSheet_('students'), SHEETS.students.headers.length);
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0]) === studentId) {
-      return { studentId: studentId, fullName: String(rows[i][4]), deviceId: String(rows[i][6]).trim() };
+      var r = rows[i];
+      return {
+        studentId: studentId, fullName: String(r[4]), adviser: String(r[5]), deviceId: String(r[6]).trim(),
+        grade: String(r[8]), section: String(r[9])
+      };
     }
   }
   return null;

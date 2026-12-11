@@ -20,7 +20,9 @@ export default function StudentsPage() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? (students ?? []).filter((s) => s.fullName.toLowerCase().includes(q)) : (students ?? [])
+    return q ? (students ?? []).filter((s) =>
+          [s.fullName, s.section, s.adviser, s.grade && `grade ${s.grade}`].some((v) => v.toLowerCase().includes(q)),
+        ) : (students ?? [])
   }, [students, query])
 
   const remove = async (s: StudentListItem) => {
@@ -51,7 +53,7 @@ export default function StudentsPage() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Input placeholder="Search name" aria-label="Search name" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input placeholder="Search name, grade, section or adviser" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -73,6 +75,11 @@ export default function StudentsPage() {
                 <li key={s.studentId} className="flex items-center justify-between gap-2 py-1 pl-4 pr-1">
                   <div className="min-w-0">
                     <p className="break-words font-medium">{s.fullName}</p>
+                    {s.grade && (
+                      <p className="text-sm text-muted-foreground">
+                        Grade {s.grade} – {s.section} · {s.adviser}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       Registered {s.registeredAt}
                       {!s.hasPhone && ' · no phone linked'}

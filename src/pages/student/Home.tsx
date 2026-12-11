@@ -96,6 +96,11 @@ export default function Home({
           <p className="break-words text-lg font-bold leading-tight">
             {profile.fullName}
           </p>
+          {profile.grade && (
+            <p className="text-sm text-muted-foreground">
+              Grade {profile.grade} – {profile.section} · {profile.adviser}
+            </p>
+          )}
         </div>
       </section>
 
