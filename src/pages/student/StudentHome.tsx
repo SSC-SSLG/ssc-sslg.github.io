@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Loader2, TriangleAlert } from "lucide-react";
-import { isPrivateTab } from "@/lib/browser";
+import { isInAppBrowser, isIOS, isPrivateTab } from "@/lib/browser";
 import Register from "./Register";
 import Home from "./Home";
 import type { ScanMode } from "@/lib/api";
@@ -22,19 +22,31 @@ export default function StudentHome() {
   const [privateTab, setPrivateTab] = useState(false);
 
   useEffect(() => {
-    void isPrivateTab().then(setPrivateTab);
+    // Messenger-style browsers trip the private-tab check; they get their own message below.
+    if (!isInAppBrowser()) void isPrivateTab().then(setPrivateTab);
   }, []);
 
-  const warning = privateTab && (
+  const inApp = isInAppBrowser();
+  const warning = (privateTab || inApp) && (
     <div
       role="alert"
       className="flex items-start gap-2 bg-amber-100 px-4 py-3 text-sm text-amber-900"
     >
       <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
       <p>
-        <strong>You're in a private tab.</strong> This phone will forget you
-        when the tab closes, and you'll need your organizer's help to sign in
-        again. Open this link in a normal browser tab.
+        {inApp ? (
+          <>
+            <strong>Tap ⋯ then Open in {isIOS() ? "Safari" : "Chrome"}.</strong>{" "}
+            The app only remembers you in the browser you register in, and the
+            camera works better there.
+          </>
+        ) : (
+          <>
+            <strong>You're in a private tab.</strong> This phone will forget you
+            when the tab closes, and you'll need your organizer's help to sign
+            in again. Open this link in a normal browser tab.
+          </>
+        )}
       </p>
     </div>
   );
