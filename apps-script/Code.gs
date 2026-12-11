@@ -38,7 +38,7 @@ var SHEETS = {
   },
   events: {
     name: 'Events',
-    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At', 'Requirements', 'Time Out Open'],
+    headers: ['Event ID', 'Name', 'Date', 'Start Time', 'End Time', 'Active', 'Created At', 'Requirements', 'Time Out Open', 'Time In Open'],
     widths: [130, 260, 110, 90, 90, 70, 200, 320, 110]
   }
 };
@@ -48,7 +48,7 @@ var GRADES = ['1', '2', '3', '4', '5'];
 
 var LIMITS = { requirements: 300, personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
 
-var CACHE_KEYS = { events: 'events_v1' };
+var CACHE_KEYS = { events: 'events_v2' }; // bump when the event fields change
 
 // ============================================================================
 // Setup (run once from the editor)
@@ -133,7 +133,8 @@ var ADMIN_ACTIONS = {
   getStudents: actionGetStudents_,
   staffScan: actionStaffScan_,
   deleteStudent: actionDeleteStudent_,
-  setTimeOutOpen: actionSetTimeOutOpen_
+  setTimeOutOpen: actionSetTimeOutOpen_,
+  setTimeInOpen: actionSetTimeInOpen_
 };
 
 // Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
@@ -292,6 +293,8 @@ function actionTimeIn_(req) {
 function timeIn_(s) {
   var event = s.event, student = s.student, studentId = s.studentId, deviceId = s.deviceId, now = s.now;
 
+  if (!event.timeInOpen) throw new AppError('TIME_IN_CLOSED', "Time In isn't open yet.");
+
   // Current Manila time is within the time-in window.
   if (s.today < event.date || (s.today === event.date && s.hhmm < event.startTime)) {
     throw new AppError('NOT_OPEN', 'Time-in has not started yet. It opens at ' + to12h_(event.startTime) + '.');
@@ -434,7 +437,7 @@ function actionGetStatus_(req) {
   // Time In is offered while an event open today has no time-in from this student.
   var attended = {};
   records.forEach(function (r) { attended[r.eventId] = true; });
-  var open = Object.keys(todays).filter(function (id) { return todays[id].active && !attended[id]; });
+  var open = Object.keys(todays).filter(function (id) { return todays[id].active && todays[id].timeInOpen && !attended[id]; });
   // What to bring, for the events this student can still time in to.
   var requirements = open
     .filter(function (id) { return todays[id].requirements; })
@@ -542,13 +545,13 @@ function actionCreateEvent_(req) {
   var event = {
     eventId: 'E' + randomHex_(10).toUpperCase(),
     name: name, date: date, startTime: startTime, endTime: endTime,
-    active: true, createdAt: new Date().toISOString(), requirements: requirements, timeOutOpen: false
+    active: true, createdAt: new Date().toISOString(), requirements: requirements, timeOutOpen: false, timeInOpen: false
   };
   withLock_(function () {
     var sheet = getSheet_('events');
     ensureHeaders_(sheet, 'events');
     appendRow_(sheet,
-      [event.eventId, name, date, startTime, endTime, true, new Date(), requirements, false],
+      [event.eventId, name, date, startTime, endTime, true, new Date(), requirements, false, false],
       { 1: '@', 3: '@', 4: '@', 5: '@', 7: TIME_IN_FORMAT, 8: '@' });
   });
   CacheService.getScriptCache().remove(CACHE_KEYS.events);
@@ -579,6 +582,16 @@ function actionUpdateEvent_(req) {
 
 /** Super admin opens or closes Time Out for an event. Closed by default. */
 function actionSetTimeOutOpen_(req) {
+  return setEventSwitch_(req, 9);
+}
+
+/** Super admin opens or closes Time In for an event. Closed by default. */
+function actionSetTimeInOpen_(req) {
+  return setEventSwitch_(req, 10);
+}
+
+/** Writes req.open to the event's switch column (1-based). */
+function setEventSwitch_(req, column) {
   var eventId = requireEventId_(req.eventId);
   if (typeof req.open !== 'boolean') throw new AppError('VALIDATION', 'open must be true or false.');
   var found = withLock_(function () {
@@ -586,7 +599,7 @@ function actionSetTimeOutOpen_(req) {
     ensureHeaders_(sheet, 'events');
     var rows = readRows_(sheet, 1);
     for (var i = 0; i < rows.length; i++) {
-      if (String(rows[i][0]) === eventId) { sheet.getRange(i + 2, 9).setValue(req.open); return true; }
+      if (String(rows[i][0]) === eventId) { sheet.getRange(i + 2, column).setValue(req.open); return true; }
     }
     return false;
   });
@@ -635,8 +648,8 @@ function actionGetQrToken_(req) {
   if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
 
   var kind = requireKind_(req.kind);
-  // Time Out not opened yet: no codes, but the event details still go to the screen.
-  var withCodes = kind === 'in' || event.timeOutOpen;
+  // Switch not opened yet: no codes, but the event details still go to the screen.
+  var withCodes = kind === 'in' ? event.timeInOpen : event.timeOutOpen;
   var nowMs = Date.now();
   var nowSeconds = Math.floor(nowMs / 1000);
   var period = Math.floor(nowSeconds / PERIOD_SECONDS);
@@ -646,6 +659,7 @@ function actionGetQrToken_(req) {
     // Sent early so every screen can switch at the same instant; scans reject it until its period starts.
     nextQr: withCodes ? buildQr_(eventId, period + 1, kind) : '',
     timeOutOpen: event.timeOutOpen,
+    timeInOpen: event.timeInOpen,
     serverTime: nowMs,
     kind: kind,
     period: period,
@@ -789,7 +803,9 @@ function getEvents_() {
       active: isTrue_(row[5]),
       createdAt: row[6] instanceof Date ? row[6].toISOString() : String(row[6]),
       requirements: String(row[7] || '').trim(),
-      timeOutOpen: isTrue_(row[8])
+      timeOutOpen: isTrue_(row[8]),
+      // Blank = an event made before this switch existed: keep it open so running events don't stop.
+      timeInOpen: row[9] === '' || row[9] == null || isTrue_(row[9])
     });
   }
   var serialized = JSON.stringify(list);

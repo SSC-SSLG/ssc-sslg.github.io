@@ -122,7 +122,7 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 ## 9. Test it end to end
 
 1. **Admin:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/#/admin` and log in with your `ADMIN_PASSWORD`.
-2. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
+2. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time), then tap **Open Time In** on it (new events start with Time In closed).
 3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue.
 4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register (name, year level, department - section, adviser), tap **Time In**, allow the camera, and point it at the QR.
 5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** tab of the Google Sheet.
@@ -147,7 +147,7 @@ Open the printed URL (e.g. `http://localhost:5173/`). To test the camera on a re
 
 1. **Register once:** last name, first name, middle initial (optional), **Year Level** (1st–5th Year), **Department - Section** (e.g. `IT-1A`) and **Adviser (complete name)**. Everything except the middle initial is required.
 2. The home screen shows their name, year level, section and adviser, plus today's attendance.
-3. **Time In** shows when an event is open and they haven't timed in. After timing in, only **Time Out** shows (once the super admin has opened it). After timing out, no buttons show. Both buttons show the **event name**, so students know which event they're scanning for.
+3. **Time In** shows when an event is open (active, Time In opened, and today) and they haven't timed in. After timing in, only **Time Out** shows (once the super admin has opened it). After timing out, no buttons show. Both buttons show the **event name**, so students know which event they're scanning for.
 4. If the event has **requirements**, tapping **Time In** first shows a pop-up (e.g. *Please present your ticket and proof of enrollment.*); **OK, continue to scan** opens the scanner.
 5. If another event opens the same day, **Time In** comes back on its own (the phone checks every 2 minutes, and right away when the app is reopened).
 6. If the camera doesn't work, they tap **Camera not working? Show my QR to staff** and go to the staff line.
@@ -160,6 +160,8 @@ Warnings students may see:
 ### Admins (`…/#/admin`)
 
 The header shows whether you're logged in as **Super admin** or **Staff**. Staff only see the event list with the QR and scan buttons.
+
+**Time In is closed until the super admin opens it.** Each event shows *Time In closed* / *Time In open*. While it's closed, the Time In QR screen shows **"Time In isn't open yet. Time In hasn't been opened for this event. Please contact your administrator."** with no QR and no countdown, time-in scans (including staff scans) are rejected, and students don't see the Time In button. The super admin taps **Open Time In** when it's time, and can **Close Time In** again. Once open, the event's time window still applies. Events created before this switch existed count as open.
 
 **Time Out is closed until the super admin opens it.** Each event shows *Time Out closed* / *Time Out open*. While it's closed, the Time Out QR screen shows **"It's not yet time to time out. Time Out hasn't been opened for this event. Please contact your administrator."** with no QR and no countdown (it switches to the QR by itself once it's opened), time-out scans are rejected, and students who timed in see "Time Out isn't open yet. Please wait until it's time to time out.". The super admin taps **Open Time Out** on the event when it's time, and can **Close Time Out** again.
 
@@ -181,7 +183,7 @@ The header shows whether you're logged in as **Super admin** or **Staff**. Staff
 |---|---|
 | **Attendance** | Full Name, Adviser, Time In, Event Name, Event ID, Student ID, Device ID, Time Out, Year Level (e.g. *1st Year*), Department - Section |
 | **Students** | Student ID, Last Name, First Name, MI, Full Name, Adviser, Device ID, Registered At, Year Level (1–5), Department - Section |
-| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements, Time Out Open |
+| **Events** | Event ID, Name, Date, Start Time, End Time, Active, Created At, Requirements, Time Out Open, Time In Open |
 
 New columns were added at the end, so older rows keep their positions (their new columns are blank). Headers are added automatically.
 

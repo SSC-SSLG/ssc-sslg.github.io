@@ -118,19 +118,22 @@ export default function EventsPage() {
     }
   };
 
-  const toggleTimeOut = async (ev: EventItem) => {
-    const open = !ev.timeOutOpen;
+  const toggleSwitch = async (ev: EventItem, kind: "in" | "out") => {
+    const label = kind === "in" ? "Time In" : "Time Out";
+    const open = !(kind === "in" ? ev.timeInOpen : ev.timeOutOpen);
     if (
       open &&
       !window.confirm(
-        `Open Time Out for "${ev.name}"?\n\nStudents can time out as soon as it's open.`,
+        `Open ${label} for "${ev.name}"?\n\nStudents can ${kind === "in" ? "time in" : "time out"} as soon as it's open.`,
       )
     )
       return;
-    setToggling(ev.eventId + ":out");
+    setToggling(ev.eventId + ":" + kind);
     setListError("");
     try {
-      const updated = await api.setTimeOutOpen(ev.eventId, open);
+      const updated = await (kind === "in"
+        ? api.setTimeInOpen(ev.eventId, open)
+        : api.setTimeOutOpen(ev.eventId, open));
       setEvents(
         (prev) =>
           prev?.map((x) => (x.eventId === updated.eventId ? updated : x)) ??
@@ -288,6 +291,9 @@ export default function EventsPage() {
                     <Badge variant={ev.active ? "success" : "muted"}>
                       {ev.active ? "Active" : "Inactive"}
                     </Badge>
+                    <Badge variant={ev.timeInOpen ? "success" : "muted"}>
+                      Time In {ev.timeInOpen ? "open" : "closed"}
+                    </Badge>
                     <Badge variant={ev.timeOutOpen ? "success" : "muted"}>
                       Time Out {ev.timeOutOpen ? "open" : "closed"}
                     </Badge>
@@ -332,6 +338,29 @@ export default function EventsPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={toggling === ev.eventId + ":in"}
+                      onClick={() => void toggleSwitch(ev, "in")}
+                    >
+                      {toggling === ev.eventId + ":in" && (
+                        <Loader2 className="animate-spin" />
+                      )}
+                      {ev.timeInOpen ? "Close Time In" : "Open Time In"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={toggling === ev.eventId + ":out"}
+                      onClick={() => void toggleSwitch(ev, "out")}
+                    >
+                      {toggling === ev.eventId + ":out" && (
+                        <Loader2 className="animate-spin" />
+                      )}
+                      {ev.timeOutOpen ? "Close Time Out" : "Open Time Out"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="col-span-2 sm:col-span-1"
                       disabled={toggling === ev.eventId}
                       onClick={() => void toggle(ev)}
                     >
@@ -339,17 +368,6 @@ export default function EventsPage() {
                         <Loader2 className="animate-spin" />
                       )}
                       {ev.active ? "Deactivate" : "Activate"}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={toggling === ev.eventId + ":out"}
-                      onClick={() => void toggleTimeOut(ev)}
-                    >
-                      {toggling === ev.eventId + ":out" && (
-                        <Loader2 className="animate-spin" />
-                      )}
-                      {ev.timeOutOpen ? "Close Time Out" : "Open Time Out"}
                     </Button>
                   </div>
                 )}

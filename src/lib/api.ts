@@ -47,18 +47,21 @@ export type EventItem = {
   requirements: string
   /** Time Out is closed until the super admin opens it. */
   timeOutOpen: boolean
+  /** Time In is closed until the super admin opens it. */
+  timeInOpen: boolean
 }
 
 export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime' | 'requirements'>
 
 export type QrToken = {
-  /** Empty while Time Out is closed (Time Out screens only). */
+  /** Empty while this screen's Time In or Time Out is closed. */
   qr: string
   /** The code for period + 1, shown when that period starts. */
   nextQr: string
   /** Server clock (ms) when the token was made; used to sync every screen's countdown. */
   serverTime: number
   timeOutOpen: boolean
+  timeInOpen: boolean
   kind: ScanMode
   period: number
   secondsLeft: number
@@ -274,6 +277,8 @@ export const api = {
   deleteEvent: (eventId: string) => request<null>('deleteEvent', { eventId }, { admin: true }),
   setTimeOutOpen: (eventId: string, open: boolean) =>
     request<EventItem>('setTimeOutOpen', { eventId, open }, { admin: true }),
+  setTimeInOpen: (eventId: string, open: boolean) =>
+    request<EventItem>('setTimeInOpen', { eventId, open }, { admin: true }),
   updateEvent: (eventId: string, e: NewEvent) => request<EventItem>('updateEvent', { ...e, eventId }, { admin: true }),
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),

@@ -282,6 +282,9 @@ export function pauseReason(
   if (kind === 'out' && !token.timeOutOpen) {
     return { title: "It's not yet time to time out.", body: "Time Out hasn't been opened for this event. Please contact your administrator." }
   }
+  if (kind === 'in' && !token.timeInOpen) {
+    return { title: "Time In isn't open yet.", body: "Time In hasn't been opened for this event. Please contact your administrator." }
+  }
   if (!token.active) return { title: 'This event is deactivated.', body: 'Scans are paused. Please contact your administrator.' }
   if (kind !== 'in') return null
   const { date, hhmm } = manilaParts(serverNow)
