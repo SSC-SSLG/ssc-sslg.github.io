@@ -184,7 +184,7 @@ export default function QrDisplay() {
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl bg-amber-50 p-6 text-center text-amber-900">
               <AlertTriangle className="h-12 w-12" />
               <p className="text-2xl font-bold">{closed}</p>
-              <p className="text-lg">This screen shows the Time Out QR as soon as the super admin opens Time Out.</p>
+              <p className="text-lg">Time Out hasn't been opened for this event. Please contact your administrator.</p>
             </div>
           ) : img && !stale ? (
             <img src={img} alt={kind === 'in' ? 'Time In QR code' : 'Time Out QR code'} className="h-full w-full [image-rendering:pixelated]" />
