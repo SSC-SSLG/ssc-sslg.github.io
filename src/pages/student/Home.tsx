@@ -62,7 +62,10 @@ export default function Home({
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
   const canTimeOut = !!records?.some((r) => r.active && !r.timeOut);
   // Time In is hidden while timed in, and until the status has loaded so the button doesn't flicker.
-  const canTimeIn = !canTimeOut && (records !== null || !!error);
+  // Done for the day once timed out of an event that is still open.
+  // shortcut: a second event on the same day can't be timed into after this; track per-event if that happens.
+  const done = !canTimeOut && !!records?.some((r) => r.active && r.timeOut);
+  const canTimeIn = !canTimeOut && !done && (records !== null || !!error);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -192,9 +195,11 @@ export default function Home({
 
         <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
-          {canTimeOut
-            ? "Scan the Time Out QR code shown by your organizer."
-            : "Time Out appears here after you time in."}
+          {done
+            ? "You've timed out. You're done for today."
+            : canTimeOut
+              ? "Scan the Time Out QR code shown by your organizer."
+              : "Time Out appears here after you time in."}
         </p>
       </section>
     </main>
