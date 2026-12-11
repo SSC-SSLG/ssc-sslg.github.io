@@ -277,7 +277,7 @@ function actionTimeIn_(req) {
   // Runs under the lock so two requests can't both pass the duplicate checks.
   return withLock_(function () {
     var sheet = getSheet_('attendance');
-    var rows = readRows_(sheet, SHEETS.attendance.headers.length);
+    var rows = eventRows_(sheet, event.eventId).rows;
     var existing = null;
     var deviceUsedByOther = false;
     for (var i = 0; i < rows.length; i++) {
@@ -320,7 +320,8 @@ function actionTimeOut_(req) {
   return withLock_(function () {
     var sheet = getSheet_('attendance');
     ensureTimeOutHeader_(sheet);
-    var rows = readRows_(sheet, SHEETS.attendance.headers.length);
+    var found = eventRows_(sheet, event.eventId);
+    var rows = found.rows;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (String(row[4]) !== event.eventId || String(row[5]) !== studentId) continue;
@@ -328,7 +329,7 @@ function actionTimeOut_(req) {
       if (row[7] !== '' && row[7] !== null) {
         throw new AppError('ALREADY_TIMED_OUT', 'Already timed out at ' + shortTime_(row[7]));
       }
-      sheet.getRange(i + 2, 8).setNumberFormat(TIME_IN_FORMAT).setValue(now);
+      sheet.getRange(found.start + i, 8).setNumberFormat(TIME_IN_FORMAT).setValue(now);
       return {
         fullName: student.fullName,
         eventName: event.name,
@@ -368,7 +369,9 @@ function actionGetStatus_(req) {
   getEvents_().forEach(function (e) { if (e.date === today) todays[e.eventId] = e; });
 
   var records = [];
-  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
+  var sheet = getSheet_('attendance');
+  var rows = [];
+  Object.keys(todays).forEach(function (id) { rows = rows.concat(eventRows_(sheet, id).rows); });
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
     var event = todays[String(row[4])];
@@ -625,7 +628,7 @@ function findStudent_(studentId) {
 
 /** { timedIn, timedOut } for one event. */
 function countAttendance_(eventId) {
-  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
+  var rows = eventRows_(getSheet_('attendance'), eventId).rows;
   var timedIn = 0, timedOut = 0;
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][4]) !== eventId) continue;
@@ -639,6 +642,21 @@ function getSheet_(key) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS[key].name);
   if (!sheet) throw new AppError('NOT_CONFIGURED', 'The spreadsheet is not set up yet. Run setup() in Apps Script.');
   return sheet;
+}
+
+/**
+ * Attendance rows from the event's first row to the bottom; start is the sheet row of rows[0].
+ * An event's rows sit together near the end, so this skips past events without reading them.
+ * Rows of other events can be mixed in: callers still check the Event ID column.
+ */
+function eventRows_(sheet, eventId) {
+  var last = sheet.getLastRow();
+  if (last < 2) return { start: 2, rows: [] };
+  var first = sheet.getRange(2, 5, last - 1, 1)
+    .createTextFinder(eventId).matchEntireCell(true).matchCase(true).findNext();
+  if (!first) return { start: last + 1, rows: [] };
+  var start = first.getRow();
+  return { start: start, rows: sheet.getRange(start, 1, last - start + 1, SHEETS.attendance.headers.length).getValues() };
 }
 
 function readRows_(sheet, numCols) {
