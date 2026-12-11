@@ -119,7 +119,7 @@ The URL stays the same, so you don't need to change `VITE_API_URL`.
 2. **Events** tab → create an event for **today**, with a time window that includes **now** (Philippine time).
 3. Click **Time In QR** on the event, then **Full screen**. This is what you project at the venue. When it's time to leave, switch to **Time Out QR** (button at the top of the QR screen). The two codes are different: a Time In scan of the Time Out code is rejected, and vice versa.
 4. **Phone:** open `https://YOUR-USERNAME.github.io/YOUR-REPO/` in **Chrome (Android) or Safari (iPhone)**, register, allow the camera, and point it at the QR.
-5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** sheet and the **Attendance** admin tab.
+5. You should see a green **Timed in** screen. The count on the QR display goes up, and a new row appears in the **Attendance** tab of the Google Sheet.
 6. Scan again: you should see **"Already timed in at …"**.
 
 ### Running locally

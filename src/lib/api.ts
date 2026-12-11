@@ -61,24 +61,6 @@ export type QrToken = {
   outCount: number
 }
 
-export type AttendanceRow = {
-  fullName: string
-  timeIn: string
-  timeInFull: string
-  /** Empty until the student times out. */
-  timeOut: string
-  timeOutFull: string
-  studentId: string
-}
-
-export type AttendanceData = {
-  event: EventItem
-  count: number
-  timedOutCount: number
-  rows: AttendanceRow[]
-  sheetUrl: string
-}
-
 /** A student's time-in/out for one of today's events. */
 export type StatusRecord = {
   eventId: string
@@ -246,5 +228,5 @@ export const api = {
     request<EventItem>('setEventActive', { eventId, active }, { admin: true }),
   getQrToken: (eventId: string, kind: ScanMode = 'in') =>
     request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
-  getAttendance: (eventId: string) => request<AttendanceData>('getAttendance', { eventId }, { admin: true }),
+  getSheetUrl: () => request<string>('getSheetUrl', {}, { admin: true }),
 }

@@ -122,7 +122,7 @@ var ADMIN_ACTIONS = {
   createEvent: actionCreateEvent_,
   setEventActive: actionSetEventActive_,
   getQrToken: actionGetQrToken_,
-  getAttendance: actionGetAttendance_,
+  getSheetUrl: actionGetSheetUrl_,
   getStudents: actionGetStudents_,
   deleteStudent: actionDeleteStudent_
 };
@@ -523,40 +523,8 @@ function actionGetQrToken_(req) {
   };
 }
 
-function actionGetAttendance_(req) {
-  var eventId = requireEventId_(req.eventId);
-  var event = findEvent_(eventId);
-  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
-
-  var rows = readRows_(getSheet_('attendance'), SHEETS.attendance.headers.length);
-  var list = [];
-  var timedOut = 0;
-  for (var i = 0; i < rows.length; i++) {
-    var row = rows[i];
-    if (String(row[4]) !== eventId) continue;
-    var t = row[2] instanceof Date ? row[2] : null;
-    var out = row[7] instanceof Date ? row[7] : null;
-    if (out) timedOut++;
-    list.push({
-      fullName: String(row[0]),
-      timeIn: t ? formatManila_(t, 'h:mm:ss a') : String(row[2]),
-      timeInFull: t ? formatManila_(t, 'MM/dd/yyyy hh:mm:ss a') : String(row[2]),
-      timeOut: out ? formatManila_(out, 'h:mm:ss a') : String(row[7] || ''),
-      timeOutFull: out ? formatManila_(out, 'MM/dd/yyyy hh:mm:ss a') : String(row[7] || ''),
-      studentId: String(row[5]),
-      _ts: t ? t.getTime() : 0
-    });
-  }
-  list.sort(function (a, b) { return b._ts - a._ts; }); // newest first
-  list.forEach(function (x) { delete x._ts; });
-
-  return {
-    event: event,
-    count: list.length,
-    timedOutCount: timedOut,
-    rows: list,
-    sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
-  };
+function actionGetSheetUrl_() {
+  return SpreadsheetApp.getActiveSpreadsheet().getUrl();
 }
 
 function actionGetStudents_() {

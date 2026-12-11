@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, QrCode, Users } from 'lucide-react'
+import { Loader2, Plus, QrCode } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -120,9 +120,6 @@ export default function EventsPage() {
                   {toggling === ev.eventId && <Loader2 className="animate-spin" />}
                   {ev.active ? 'Deactivate' : 'Activate'}
                 </Button>
-                <Link to={`/admin/attendance?event=${encodeURIComponent(ev.eventId)}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                  <Users /> Attendance
-                </Link>
                 <Link to={`/admin/display/${encodeURIComponent(ev.eventId)}`} className={buttonVariants({ size: 'sm' })}>
                   <QrCode /> Time In QR
                 </Link>
