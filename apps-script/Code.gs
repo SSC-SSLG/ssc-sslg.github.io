@@ -401,7 +401,11 @@ function actionGetStatus_(req) {
       timeOut: hasOut ? shortTime_(row[7]) : ''
     });
   }
-  return { today: today, records: records };
+  // Time In is offered while an event open today has no time-in from this student.
+  var attended = {};
+  records.forEach(function (r) { attended[r.eventId] = true; });
+  var canTimeIn = Object.keys(todays).some(function (id) { return todays[id].active && !attended[id]; });
+  return { today: today, records: records, canTimeIn: canTimeIn };
 }
 
 /** Date cell -> "8:14 AM"; anything else as text. */

@@ -92,7 +92,12 @@ export type StatusRecord = {
   timeOut: string
 }
 
-export type StudentStatus = { today: string; records: StatusRecord[] }
+export type StudentStatus = {
+  today: string
+  records: StatusRecord[]
+  /** An event open today that this student hasn't timed into yet. */
+  canTimeIn: boolean
+}
 
 export type LoginResult = { token: string; expiresAt: number }
 

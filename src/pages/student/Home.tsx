@@ -36,6 +36,7 @@ export default function Home({
   onReset: () => void;
 }) {
   const [records, setRecords] = useState<StatusRecord[] | null>(null);
+  const [openEvent, setOpenEvent] = useState(false);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
 
@@ -48,6 +49,7 @@ export default function Home({
         deviceId: getDeviceId(),
       });
       setRecords(s.records);
+      setOpenEvent(s.canTimeIn);
     } catch (err) {
       if (err instanceof ApiError && err.code === "STUDENT_NOT_FOUND")
         setNotFound(true);
@@ -62,10 +64,10 @@ export default function Home({
   // Time Out is offered only after a time-in that hasn't been timed out yet (and the event is still open).
   const canTimeOut = !!records?.some((r) => r.active && !r.timeOut);
   // Time In is hidden while timed in, and until the status has loaded so the button doesn't flicker.
-  // Done for the day once timed out of an event that is still open.
-  // shortcut: a second event on the same day can't be timed into after this; track per-event if that happens.
-  const done = !canTimeOut && !!records?.some((r) => r.active && r.timeOut);
-  const canTimeIn = !canTimeOut && !done && (records !== null || !!error);
+  // Time In shows only when an event open today still needs this student's time-in (or if the check failed; the server still validates).
+  const canTimeIn = !canTimeOut && (openEvent || !!error);
+  const done = records !== null && !canTimeOut && !canTimeIn;
+  const timedOut = !!records?.some((r) => r.timeOut);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -196,11 +198,18 @@ export default function Home({
         <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
           {done
-            ? "You've timed out. You're done for today."
+            ? timedOut
+              ? "You've timed out. Tap Check again if another event opens."
+              : "No event is open right now. Tap Check again when your organizer opens one."
             : canTimeOut
               ? "Scan the Time Out QR code shown by your organizer."
               : "Time Out appears here after you time in."}
         </p>
+        {done && (
+          <Button variant="outline" className="self-center" onClick={() => void load()}>
+            <RefreshCw /> Check again
+          </Button>
+        )}
       </section>
     </main>
   );
