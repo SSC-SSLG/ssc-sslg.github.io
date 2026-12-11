@@ -139,7 +139,7 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="adviser">Adviser *</Label>
+          <Label htmlFor="adviser">Adviser (complete name) *</Label>
           <Input
             id="adviser"
             autoComplete="off"
