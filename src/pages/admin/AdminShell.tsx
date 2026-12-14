@@ -30,7 +30,7 @@ export default function AdminShell() {
     <div className="min-h-dvh bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 px-4 py-2">
-          <span className="mr-auto font-bold sm:mr-2">QR Attendance</span>
+          <span className="mr-auto font-bold sm:mr-2">iTALA</span>
           {/* Phones: nav gets its own full-width row so links never clip. Staff have only Events, so no nav. */}
           {(links.length > 1 || sheetUrl) && (
           <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto sm:flex-1">

@@ -1,6 +1,6 @@
-# QR Attendance
+# iTALA
 
-Students register once on their phone. At the event, staff at the **attendance desk** search the student's name and tap **Time In** when they arrive and **Time Out** when they leave. Every time-in and time-out is saved to a Google Sheet. No QR codes or cameras are needed.
+**iTALA** is the SSC-SSLG attendance app. Students register once on their phone. At the event, staff at the **attendance desk** search the student's name and tap **Time In** when they arrive and **Time Out** when they leave. Every time-in and time-out is saved to a Google Sheet. No QR codes or cameras are needed.
 
 - **Students:** open the app link on a phone → register once → see whether Time In or Time Out is open, what to bring, and their own times.
 - **Staff:** open `…/#/admin` → **Attendance desk** on the event → type part of a name → **Time In** or **Time Out**.
@@ -97,7 +97,7 @@ Open `vite.config.ts` and set `base`:
    ```bash
    git init
    git add .
-   git commit -m "QR attendance app"
+   git commit -m "iTALA attendance app"
    git branch -M main
    git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPO.git
    git push -u origin main
