@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import StudentFields, { emptyStudentFields, missingStudentFields, type StudentFieldValues } from '@/components/StudentFields'
@@ -11,14 +11,6 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   const { lastName, firstName, mi, grade, section, adviser } = v
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    // Warm up the scanner code while the student types (helps on slow data).
-    const warm = () => void import('html5-qrcode').catch(() => {})
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number }
-    if (w.requestIdleCallback) w.requestIdleCallback(warm)
-    else window.setTimeout(warm, 1500)
-  }, [])
 
   const preview = buildFullName(lastName, firstName, mi)
   const canSubmit = !!preview && !!grade && !!section.trim() && !!adviser.trim() && !submitting

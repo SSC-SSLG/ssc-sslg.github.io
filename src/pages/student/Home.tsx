@@ -6,7 +6,6 @@ import {
   Loader2,
   LogIn,
   LogOut,
-  QrCode,
   ClipboardList,
   RefreshCw,
   UserX,
@@ -16,13 +15,13 @@ import {
   api,
   ApiError,
   errorMessage,
-  type ScanMode,
   type StatusRecord,
   type StudentStatus,
 } from "@/lib/api";
 import { usePolling } from "@/hooks/usePolling";
 import { yearLevel } from "@/lib/name";
 import { getDeviceId, type StudentProfile } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 
 function initials(fullName: string): string {
   // fullName is "DELA CRUZ, Juan D." -> "JD"
@@ -33,14 +32,9 @@ function initials(fullName: string): string {
 
 export default function Home({
   profile,
-  onScan,
-  onShowQr,
   onReset,
 }: {
   profile: StudentProfile;
-  onScan: (mode: ScanMode) => void;
-  /** Backup lane: show the student's own QR for staff to scan. */
-  onShowQr: () => void;
   /** The organizer removed this student: go back to the Register form. */
   onReset: () => void;
 }) {
@@ -50,7 +44,6 @@ export default function Home({
     StudentStatus["requirements"]
   >([]);
   const [openEvents, setOpenEvents] = useState<string[]>([]);
-  const [showRequirements, setShowRequirements] = useState(false);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
 
@@ -106,13 +99,12 @@ export default function Home({
   // Timed in, but the super admin hasn't opened Time Out yet.
   const waitingForTimeOut =
     !canTimeOut && !!records?.some((r) => r.active && !r.timeOut);
-  // Time In is hidden while timed in, and until the status has loaded so the button doesn't flicker.
-  // Time In shows only when an event open today still needs this student's time-in (or if the check failed; the server still validates).
-  const canTimeIn = !canTimeOut && (openEvent || !!error);
+  // An event open today still needs this student's time-in.
+  const canTimeIn = !canTimeOut && openEvent;
   const done = records !== null && !canTimeOut && !canTimeIn;
   const timedOut = !!records?.some((r) => r.timeOut);
-  // While there's nothing to do, watch for the organizer opening an event.
-  usePolling(refresh, 120_000, done && !notFound);
+  // Staff time students in at the desk, so keep checking (also runs when the student reopens the tab).
+  usePolling(refresh, 120_000, !notFound);
 
   if (notFound) {
     return (
@@ -216,59 +208,53 @@ export default function Home({
         ))}
       </section>
 
-      {/* Actions */}
-      <section className="mt-8 flex flex-1 flex-col gap-4">
-        {records !== null && !done && (
-          <h1 className="text-2xl font-bold">What would you like to do?</h1>
-        )}
-
-        {canTimeIn && (
-          <button
-            type="button"
-            onClick={() =>
-              requirements.length ? setShowRequirements(true) : onScan("in")
-            }
-            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-green-600 px-6 py-4 text-left text-white shadow-md transition active:scale-[0.98] active:bg-green-700"
+      {/* What to do next: staff time students in and out at the attendance desk. */}
+      <section className="mt-8 flex flex-col gap-4" aria-live="polite">
+        {(canTimeIn || canTimeOut) && (
+          <div
+            className={cn(
+              "flex items-start gap-4 rounded-2xl px-6 py-5 text-white shadow-md",
+              canTimeOut ? "bg-slate-900" : "bg-green-600",
+            )}
           >
-            <LogIn className="h-10 w-10 shrink-0" strokeWidth={2.5} />
-            <span>
-              <span className="block text-3xl font-extrabold">Time In</span>
-              {openEvents.length > 0 ? (
-                <span className="block break-words text-lg font-semibold">
-                  {openEvents.join(" · ")}
-                </span>
-              ) : (
-                <span className="block text-base opacity-90">
-                  When you arrive at the event
-                </span>
-              )}
-            </span>
-          </button>
+            {canTimeOut ? (
+              <LogOut className="mt-1 h-10 w-10 shrink-0" strokeWidth={2.5} aria-hidden />
+            ) : (
+              <LogIn className="mt-1 h-10 w-10 shrink-0" strokeWidth={2.5} aria-hidden />
+            )}
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold">
+                {canTimeOut ? "Time Out is open" : "Time In is open"}
+              </h1>
+              <p className="break-words text-lg font-semibold">
+                {(canTimeOut ? timeOutEvents : openEvents).join(" · ")}
+              </p>
+              <p className="mt-2 text-base opacity-90">
+                Go to the attendance desk and give your name. Staff will{" "}
+                {canTimeOut ? "time you out" : "time you in"}.
+              </p>
+            </div>
+          </div>
         )}
 
-        {canTimeOut && (
-          <button
-            type="button"
-            onClick={() => onScan("out")}
-            className="flex min-h-28 w-full items-center gap-4 rounded-2xl bg-slate-900 px-6 py-4 text-left text-white shadow-md transition active:scale-[0.98] active:bg-slate-800"
-          >
-            <LogOut className="h-10 w-10 shrink-0" strokeWidth={2.5} />
-            <span>
-              <span className="block text-3xl font-extrabold">Time Out</span>
-              {timeOutEvents.length > 0 ? (
-                <span className="block break-words text-lg font-semibold">
-                  {timeOutEvents.join(" · ")}
-                </span>
-              ) : (
-                <span className="block text-base opacity-90">
-                  When you leave the event
-                </span>
-              )}
-            </span>
-          </button>
+        {canTimeIn && requirements.length > 0 && (
+          <div className="rounded-2xl border bg-card px-6 py-5">
+            <div className="flex items-center gap-3">
+              <ClipboardList className="h-6 w-6 shrink-0 text-green-600" aria-hidden />
+              <h2 className="text-lg font-bold">Bring these</h2>
+            </div>
+            {requirements.map((r) => (
+              <div key={r.eventName} className="mt-3">
+                {requirements.length > 1 && (
+                  <p className="text-sm font-semibold">{r.eventName}</p>
+                )}
+                <p className="text-base">{r.text}</p>
+              </div>
+            ))}
+          </div>
         )}
 
-        {/* Nothing to tap: the status message is the main content, so it's big. */}
+        {/* Nothing to do: the status message is the main content, so it's big. */}
         {(done || (waitingForTimeOut && !canTimeIn)) && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border bg-card px-6 py-8 text-center">
             {waitingForTimeOut ? (
@@ -289,75 +275,22 @@ export default function Home({
               {waitingForTimeOut
                 ? "Time Out isn't open yet. Please wait until it's time to time out."
                 : timedOut
-                  ? "Time In will appear here if another event opens."
-                  : "Time In will appear here when one opens."}
+                  ? "This page will update if another event opens."
+                  : "This page will update when one opens."}
             </p>
           </div>
         )}
 
-        {(canTimeIn || canTimeOut) && (
-          <p className="mt-2 flex items-start justify-center gap-2 text-center text-sm text-muted-foreground">
-            <QrCode className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            Scan the {canTimeOut ? "Time Out" : "Time In"} QR code shown by
-            your organizer.
-          </p>
-        )}
-
-        {(canTimeIn || canTimeOut) && (
+        {records !== null && (
           <Button
-            variant="outline"
-            className="mt-auto h-auto whitespace-normal py-3"
-            onClick={onShowQr}
+            variant="ghost"
+            className="self-center"
+            onClick={() => void load()}
           >
-            <QrCode /> Camera not working? Show my QR to staff
+            <RefreshCw /> Refresh
           </Button>
         )}
       </section>
-
-      {showRequirements && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="req-title"
-            onKeyDown={(e) => e.key === "Escape" && setShowRequirements(false)}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-center gap-3">
-              <ClipboardList className="h-7 w-7 shrink-0 text-green-600" />
-              <h2 id="req-title" className="text-xl font-bold">
-                Before you time in
-              </h2>
-            </div>
-            {requirements.map((r) => (
-              <div key={r.eventName} className="mt-4">
-                {requirements.length > 1 && (
-                  <p className="text-sm font-semibold">{r.eventName}</p>
-                )}
-                <p className="text-lg">{r.text}</p>
-              </div>
-            ))}
-            <div className="mt-6 flex flex-col gap-2">
-              <Button
-                size="lg"
-                autoFocus
-                onClick={() => {
-                  setShowRequirements(false);
-                  onScan("in");
-                }}
-              >
-                OK, continue to scan
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => setShowRequirements(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

@@ -1,11 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { isInAppBrowser, isIOS, isPrivateTab } from "@/lib/browser";
 import Register from "./Register";
 import Home from "./Home";
-import MyQr from "./MyQr";
 import Maintenance from "./Maintenance";
-import { api, onMaintenance, type ScanMode } from "@/lib/api";
+import { api, onMaintenance } from "@/lib/api";
 import {
   clearProfile,
   getProfile,
@@ -13,15 +12,10 @@ import {
   type StudentProfile,
 } from "@/lib/storage";
 
-// The scanner (and the html5-qrcode library) loads only when a student taps Time In or Time Out.
-const Scanner = lazy(() => import("./Scanner"));
-
 export default function StudentHome() {
   const [profile, setProfile] = useState<StudentProfile | null>(() =>
     getProfile(),
   );
-  const [mode, setMode] = useState<ScanMode | null>(null);
-  const [showQr, setShowQr] = useState(false);
   const [privateTab, setPrivateTab] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
 
@@ -47,8 +41,7 @@ export default function StudentHome() {
         {inApp ? (
           <>
             <strong>Tap ⋯ then Open in {isIOS() ? "Safari" : "Chrome"}.</strong>{" "}
-            The app only remembers you in the browser you register in, and the
-            camera works better there.
+            The app only remembers you in the browser you register in.
           </>
         ) : (
           <>
@@ -65,7 +58,6 @@ export default function StudentHome() {
   const reset = () => {
     clearProfile();
     setProfile(null);
-    setMode(null);
   };
 
   if (maintenance) {
@@ -74,8 +66,6 @@ export default function StudentHome() {
         registered={!!profile}
         onBack={() => {
           // Start over on the home screen, which reloads today's attendance.
-          setMode(null);
-          setShowQr(false);
           setMaintenance(false);
         }}
       />
@@ -96,41 +86,11 @@ export default function StudentHome() {
     );
   }
 
-  if (showQr) return <MyQr profile={profile} onDone={() => setShowQr(false)} />;
-
-  if (!mode) {
-    // Home re-checks today's attendance every time it is shown (e.g. after a scan).
-    return (
-      <>
-        {warning}
-        <Home
-          profile={profile}
-          onReset={reset}
-          onScan={(m) => {
-            void import("./Scanner"); // start loading the camera code right away
-            setMode(m);
-          }}
-          onShowQr={() => setShowQr(true)}
-        />
-      </>
-    );
-  }
-
+  // Home re-checks today's attendance every time it is shown.
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-dvh items-center justify-center bg-black text-white">
-          <Loader2 className="h-10 w-10 animate-spin" />
-        </div>
-      }
-    >
-      <Scanner
-        key={mode}
-        profile={profile}
-        mode={mode}
-        onDone={() => setMode(null)}
-        onReset={reset}
-      />
-    </Suspense>
+    <>
+      {warning}
+      <Home profile={profile} onReset={reset} />
+    </>
   );
 }

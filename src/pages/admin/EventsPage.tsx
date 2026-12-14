@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import type { MaintenanceContext } from "./AdminShell";
-import { Loader2, Pencil, Plus, QrCode, ScanLine, Trash2, UserPlus, Wrench } from "lucide-react";
+import { ClipboardList, Loader2, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -36,7 +36,7 @@ export default function EventsPage() {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
   const [toggling, setToggling] = useState<string | null>(null);
-  // Staff only show QR codes and scan; the server enforces this too.
+  // Staff only run the attendance desk; the server enforces this too.
   const isSuper = adminSession.role() === "super";
   const [deleting, setDeleting] = useState<string | null>(null);
   // The event being edited in place, with its unsaved values.
@@ -76,7 +76,7 @@ export default function EventsPage() {
     if (
       deleting ||
       !window.confirm(
-        `Delete "${ev.name}"?\n\nIts QR codes stop working. Attendance already recorded stays in the Google Sheet.`,
+        `Delete "${ev.name}"?\n\nThe desk closes for it. Attendance already recorded stays in the Google Sheet.`,
       )
     )
       return;
@@ -313,32 +313,12 @@ export default function EventsPage() {
                 </div>
 
                 {/* Run the event */}
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  <Link
-                    to={`/admin/display/${encodeURIComponent(ev.eventId)}`}
-                    className={buttonVariants()}
-                  >
-                    <QrCode /> Time In QR
-                  </Link>
-                  <Link
-                    to={`/admin/display/${encodeURIComponent(ev.eventId)}?kind=out`}
-                    className={buttonVariants({ variant: "secondary" })}
-                  >
-                    <QrCode /> Time Out QR
-                  </Link>
-                  <Link
-                    to={`/admin/scan/${encodeURIComponent(ev.eventId)}`}
-                    className={buttonVariants({ variant: "outline" })}
-                  >
-                    <ScanLine /> Scan students
-                  </Link>
-                  <Link
-                    to={`/admin/walkin/${encodeURIComponent(ev.eventId)}`}
-                    className={buttonVariants({ variant: "outline" })}
-                  >
-                    <UserPlus /> Walk-in
-                  </Link>
-                </div>
+                <Link
+                  to={`/admin/desk/${encodeURIComponent(ev.eventId)}`}
+                  className={buttonVariants({ size: "lg", className: "w-full sm:w-auto sm:self-start" })}
+                >
+                  <ClipboardList /> Attendance desk
+                </Link>
 
                 {/* Super admin switches */}
                 {isSuper && (
@@ -474,14 +454,14 @@ function EventFields({
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <p className="text-xs text-muted-foreground">
-          Students see this when they tap Time In.
+          Students see this on their phone while Time In is open.
         </p>
       </div>
     </>
   );
 }
 
-/** Super admin's switch: students see a maintenance page and scans pause while it's on. */
+/** Super admin's switch: students see a maintenance page and the desk pauses while it's on. */
 function MaintenanceSwitch() {
   const { maintenance, setMaintenance } = useOutletContext<MaintenanceContext>();
   const [busy, setBusy] = useState(false);
@@ -492,7 +472,7 @@ function MaintenanceSwitch() {
     if (
       on &&
       !window.confirm(
-        "Turn on maintenance mode?\n\nStudents will see a maintenance page, and all Time In / Time Out scans pause until you turn it off.",
+        "Turn on maintenance mode?\n\nStudents will see a maintenance page, and the attendance desk pauses until you turn it off.",
       )
     )
       return;
@@ -520,7 +500,7 @@ function MaintenanceSwitch() {
           </p>
           <p className="text-sm text-muted-foreground">
             Turn on while you update the app. Students see a maintenance page
-            and scans pause.
+            and the attendance desk pauses.
           </p>
           {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
         </div>

@@ -140,11 +140,13 @@ var ADMIN_ACTIONS = {
   walkInTimeIn: actionWalkInTimeIn_,
   getWalkIns: actionGetWalkIns_,
   walkInTimeOut: actionWalkInTimeOut_,
+  getDeskRoster: actionGetDeskRoster_,
+  deskTimeIn: actionDeskTimeIn_,
   setMaintenance: actionSetMaintenance_
 };
 
 // Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
-var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true, walkInTimeIn: true, getWalkIns: true, walkInTimeOut: true };
+var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true, walkInTimeIn: true, getWalkIns: true, walkInTimeOut: true, getDeskRoster: true, deskTimeIn: true };
 
 function doPost(e) {
   try {
@@ -816,11 +818,11 @@ function walkInEvent_(eventId) {
   return event;
 }
 
-function walkInScan_(event, student) {
+function walkInScan_(event, student, method) {
   var now = new Date();
   return {
     event: event, student: student, studentId: student.studentId, deviceId: '', now: now,
-    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm'), method: 'Walk-in'
+    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm'), method: method || 'Walk-in'
   };
 }
 
@@ -850,6 +852,7 @@ function actionWalkInTimeIn_(req) {
     return { studentId: id, fullName: f.fullName, adviser: f.adviser, grade: f.grade, section: f.section, existing: false };
   });
   var result = timeIn_(walkInScan_(event, student));
+  result.studentId = student.studentId;
   result.yearLevel = yearLevel_(student.grade);
   result.section = student.section;
   result.existing = student.existing;
@@ -869,6 +872,40 @@ function actionGetWalkIns_(req) {
   }
   list.sort(function (a, b) { return a.fullName.localeCompare(b.fullName); });
   return list;
+}
+
+// ---------- Attendance desk (v2: staff find the student by name; no scanning) ----------
+
+/** Every registered student with their time-in/out for this event, so the desk can search as staff type. */
+function actionGetDeskRoster_(req) {
+  var eventId = requireEventId_(req.eventId);
+  var att = {};
+  eventRows_(getSheet_('attendance'), eventId).rows.forEach(function (r) {
+    if (String(r[4]) !== eventId) return;
+    att[String(r[5])] = { timeIn: shortTime_(r[2]), timeOut: r[7] !== '' && r[7] !== null ? shortTime_(r[7]) : '' };
+  });
+  var list = [];
+  readRows_(getSheet_('students'), SHEETS.students.headers.length).forEach(function (r) {
+    if (!r[0]) return;
+    var a = att[String(r[0])] || { timeIn: '', timeOut: '' };
+    list.push({
+      studentId: String(r[0]), fullName: String(r[4]), yearLevel: yearLevel_(String(r[8])), section: String(r[9]),
+      timeIn: a.timeIn, timeOut: a.timeOut
+    });
+  });
+  list.sort(function (a, b) { return a.fullName.localeCompare(b.fullName); });
+  return list;
+}
+
+/** Staff time in a registered student they found at the desk. */
+function actionDeskTimeIn_(req) {
+  var event = walkInEvent_(req.eventId);
+  var student = findStudent_(requireId_(req.studentId, 'Student ID'));
+  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'Student not found. They may have been deleted.');
+  var result = timeIn_(walkInScan_(event, student, 'Desk'));
+  result.yearLevel = yearLevel_(student.grade);
+  result.section = student.section;
+  return result;
 }
 
 function actionWalkInTimeOut_(req) {

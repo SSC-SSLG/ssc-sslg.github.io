@@ -71,7 +71,7 @@ export default function AdminShell() {
       {maintenance && (
         <div role="status" className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-900">
           <Wrench className="h-4 w-4 shrink-0" aria-hidden />
-          Maintenance mode is on. Students see the maintenance page and scans are paused.
+          Maintenance mode is on. Students see the maintenance page and the attendance desk is paused.
         </div>
       )}
       <main className="mx-auto max-w-5xl p-4">

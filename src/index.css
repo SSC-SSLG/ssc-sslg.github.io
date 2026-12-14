@@ -31,9 +31,3 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
-
-/* html5-qrcode: keep the video at its natural aspect ratio (the library maps the
-   displayed size back to camera pixels, so stretching it distorts what it decodes). */
-#qr-reader { display: flex; align-items: center; justify-content: center; border: 0 !important; }
-#qr-reader video { width: 100% !important; height: auto !important; max-height: 100%; object-fit: contain; display: block; }
-#qr-reader #qr-shaded-region, #qr-reader img, #qr-reader canvas { display: none !important; }

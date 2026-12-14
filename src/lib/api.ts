@@ -43,7 +43,7 @@ export type EventItem = {
   endTime: string
   active: boolean
   createdAt: string
-  /** What students must bring, shown when they tap Time In. Empty if none. */
+  /** What students must bring, shown on their phone while Time In is open. Empty if none. */
   requirements: string
   /** Time Out is closed until the super admin opens it. */
   timeOutOpen: boolean
@@ -52,32 +52,6 @@ export type EventItem = {
 }
 
 export type NewEvent = Pick<EventItem, 'name' | 'date' | 'startTime' | 'endTime' | 'requirements'>
-
-export type QrToken = {
-  /** Empty while this screen's Time In or Time Out is closed. */
-  qr: string
-  /** The code for period + 1, shown when that period starts. */
-  nextQr: string
-  /** Server clock (ms) when the token was made; used to sync every screen's countdown. */
-  serverTime: number
-  timeOutOpen: boolean
-  timeInOpen: boolean
-  /** The super admin turned maintenance mode on: no codes, scans paused. */
-  maintenance: boolean
-  kind: ScanMode
-  period: number
-  secondsLeft: number
-  periodSeconds: number
-  eventName: string
-  active: boolean
-  date: string
-  startTime: string
-  endTime: string
-  /** Students timed in for this event. */
-  count: number
-  /** Of those, how many have timed out. */
-  outCount: number
-}
 
 /** A student's time-in/out for one of today's events. */
 export type StatusRecord = {
@@ -115,16 +89,13 @@ export type StudentListItem = {
   hasPhone: boolean
 }
 
-/** A student's own rotating QR (backup lane: staff scan it). */
-export type MyQr = { qr: string; secondsLeft: number; periodSeconds: number }
-
-/** Staff scan result: the usual scan result plus who was scanned. */
+/** Desk result: the usual result plus who was timed in or out. */
 export type StaffScanResult = ScanResult & { yearLevel: string; section: string }
 
 export type WalkInStudent = { lastName: string; firstName: string; mi: string; grade: string; section: string; adviser: string }
 export type WalkInResult = StaffScanResult & { existing?: boolean }
-/** A walk-in still timed in, for the Time Out list. */
-export type WalkInItem = { studentId: string; fullName: string; yearLevel: string; section: string; timeIn: string }
+/** One registered student at the attendance desk. Times are '' until done. */
+export type DeskItem = { studentId: string; fullName: string; yearLevel: string; section: string; timeIn: string; timeOut: string }
 
 export type AdminRole = 'super' | 'staff'
 
@@ -270,14 +241,7 @@ export const api = {
   register: (p: { lastName: string; firstName: string; mi: string; grade: string; section: string; adviser: string; deviceId: string }) =>
     request<Student>('register', p, { timeoutMs: 30_000 }),
 
-  timeIn: (p: { qr: string; studentId: string; deviceId: string }) =>
-    request<ScanResult>('timeIn', p, { timeoutMs: 30_000 }),
-
-  timeOut: (p: { qr: string; studentId: string; deviceId: string }) =>
-    request<ScanResult>('timeOut', p, { timeoutMs: 30_000 }),
-
   getStatus: (p: { studentId: string; deviceId: string }) => request<StudentStatus>('getStatus', p),
-  getMyQr: (p: { studentId: string; deviceId: string }) => request<MyQr>('getMyQr', p),
   /** Fails with MAINTENANCE while maintenance mode is on. */
   ping: () => request<null>('ping'),
 
@@ -287,8 +251,6 @@ export const api = {
   adminLogout: () => request<null>('adminLogout', {}, { admin: true }),
   getEvents: () => request<EventItem[]>('getEvents', {}, { admin: true }),
   getStudents: () => request<StudentListItem[]>('getStudents', {}, { admin: true }),
-  staffScan: (p: { eventId: string; kind: ScanMode; studentQr: string }) =>
-    request<StaffScanResult>('staffScan', p, { admin: true }),
   deleteStudent: (studentId: string) => request<StudentListItem[]>('deleteStudent', { studentId }, { admin: true }),
   createEvent: (e: NewEvent) => request<EventItem>('createEvent', e, { admin: true }),
   setEventActive: (eventId: string, active: boolean) =>
@@ -299,12 +261,12 @@ export const api = {
   setTimeInOpen: (eventId: string, open: boolean) =>
     request<EventItem>('setTimeInOpen', { eventId, open }, { admin: true }),
   updateEvent: (eventId: string, e: NewEvent) => request<EventItem>('updateEvent', { ...e, eventId }, { admin: true }),
-  getQrToken: (eventId: string, kind: ScanMode = 'in') =>
-    request<QrToken>('getQrToken', { eventId, kind }, { admin: true, timeoutMs: 15_000 }),
   getSheetUrl: () => request<string>('getSheetUrl', {}, { admin: true }),
   walkInTimeIn: (eventId: string, s: WalkInStudent) =>
     request<WalkInResult>('walkInTimeIn', { ...s, eventId }, { admin: true, timeoutMs: 30_000 }),
-  getWalkIns: (eventId: string) => request<WalkInItem[]>('getWalkIns', { eventId }, { admin: true }),
+  getDeskRoster: (eventId: string) => request<DeskItem[]>('getDeskRoster', { eventId }, { admin: true, timeoutMs: 30_000 }),
+  deskTimeIn: (eventId: string, studentId: string) =>
+    request<StaffScanResult>('deskTimeIn', { eventId, studentId }, { admin: true, timeoutMs: 30_000 }),
   walkInTimeOut: (eventId: string, studentId: string) =>
     request<WalkInResult>('walkInTimeOut', { eventId, studentId }, { admin: true, timeoutMs: 30_000 }),
   getMaintenance: () => request<boolean>('getMaintenance', {}, { admin: true }),
