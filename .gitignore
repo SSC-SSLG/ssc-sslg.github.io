@@ -7,3 +7,5 @@ dist
 *.log
 .clasp.json
 .clasprc.json
+*.tsbuildinfo
+.claude/
