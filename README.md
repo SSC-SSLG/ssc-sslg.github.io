@@ -177,7 +177,7 @@ The usual rules apply to every desk action: the event must be active, Time In / 
 | **Students** (super admin) | Everyone who registered, with search (name, year, section or adviser). **Delete** (🗑) removes the account so the student can register again, e.g. after changing phones. Their past attendance stays. |
 | **Google Sheet ↗** | Opens the spreadsheet. Attendance is read there (Attendance tab). |
 
-**Deactivated events:** while an event is deactivated, or outside its time-in window, the desk refuses time-ins with a message saying why.
+**Deactivated events:** deactivating an event also closes its Time In and Time Out. Activating it again leaves both closed until you open them. While an event is deactivated, or outside its time-in window, the desk refuses time-ins with a message saying why.
 
 ### The Google Sheet
 

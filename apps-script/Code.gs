@@ -582,6 +582,8 @@ function actionSetEventActive_(req) {
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i][0]) === eventId) {
         sheet.getRange(i + 2, 6).setValue(req.active);
+        // Deactivating closes Time In and Time Out (columns 9-10) so nothing stays open by accident.
+        if (!req.active) sheet.getRange(i + 2, 9, 1, 2).setValues([[false, false]]);
         return true;
       }
     }
