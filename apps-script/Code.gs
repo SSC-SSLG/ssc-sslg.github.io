@@ -7,7 +7,7 @@
  * 3. Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  *
  * All requests are POST with a JSON string body sent as text/plain:
- *   { "action": "timeIn", ...params, "token": "<admin token, admin actions only>" }
+ *   { "action": "getStatus", ...params, "token": "<admin token, admin actions only>" }
  * All responses:
  *   { "ok": true, "data": ... }  or  { "ok": false, "error": "message", "code": "CODE" }
  */
@@ -17,7 +17,6 @@
 // ============================================================================
 
 var TZ = 'Asia/Manila';
-var PERIOD_SECONDS = 30;           // QR rotates every 30 seconds
 var SESSION_HOURS = 8;             // admin session length
 var CACHE_SECONDS = 60;            // events cache
 var LOCK_WAIT_MS = 20000;          // how long a request waits for its turn
@@ -46,7 +45,7 @@ var SHEETS = {
 // Year levels 1-5, stored as the number; the app shows "1st Year" etc.
 var GRADES = ['1', '2', '3', '4', '5'];
 
-var LIMITS = { requirements: 300, personName: 50, section: 50, adviser: 80, eventName: 100, qr: 120, password: 200 };
+var LIMITS = { requirements: 300, personName: 50, section: 50, adviser: 80, eventName: 100, password: 200 };
 
 var CACHE_KEYS = { events: 'events_v2' }; // bump when the event fields change
 
@@ -92,10 +91,6 @@ function setup() {
   ss.moveActiveSheet(1);
 
   var props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('QR_SECRET')) {
-    props.setProperty('QR_SECRET', randomHex_(64));
-    Logger.log('Generated a new QR_SECRET.');
-  }
   if (!props.getProperty('ADMIN_PASSWORD')) {
     Logger.log('WARNING: ADMIN_PASSWORD is not set. Add it in Project Settings > Script Properties.');
   }
@@ -114,10 +109,7 @@ function doGet() {
 
 var PUBLIC_ACTIONS = {
   register: actionRegister_,
-  timeIn: actionTimeIn_,
-  timeOut: actionTimeOut_,
   getStatus: actionGetStatus_,
-  getMyQr: actionGetMyQr_,
   ping: function () { return null; }, // the maintenance page checks with this whether it can leave
   adminLogin: actionAdminLogin_
 };
@@ -129,16 +121,13 @@ var ADMIN_ACTIONS = {
   setEventActive: actionSetEventActive_,
   updateEvent: actionUpdateEvent_,
   deleteEvent: actionDeleteEvent_,
-  getQrToken: actionGetQrToken_,
   getSheetUrl: actionGetSheetUrl_,
   getStudents: actionGetStudents_,
-  staffScan: actionStaffScan_,
   deleteStudent: actionDeleteStudent_,
   setTimeOutOpen: actionSetTimeOutOpen_,
   setTimeInOpen: actionSetTimeInOpen_,
   getMaintenance: function () { return maintenanceOn_(); },
   walkInTimeIn: actionWalkInTimeIn_,
-  getWalkIns: actionGetWalkIns_,
   walkInTimeOut: actionWalkInTimeOut_,
   getDeskRoster: actionGetDeskRoster_,
   deskTimeIn: actionDeskTimeIn_,
@@ -146,7 +135,7 @@ var ADMIN_ACTIONS = {
 };
 
 // Staff (ADMIN_PASSWORD) only run the event; everything else needs the super admin.
-var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getQrToken: true, staffScan: true, getMaintenance: true, walkInTimeIn: true, getWalkIns: true, walkInTimeOut: true, getDeskRoster: true, deskTimeIn: true };
+var STAFF_ACTIONS = { adminLogout: true, getEvents: true, getMaintenance: true, walkInTimeIn: true, walkInTimeOut: true, getDeskRoster: true, deskTimeIn: true };
 
 function doPost(e) {
   try {
@@ -262,56 +251,7 @@ function actionRegister_(req) {
   });
 }
 
-/**
- * Checks shared by time-in and time-out: the QR is genuine and fresh, the event is open,
- * and the student is registered on this phone.
- */
-function verifyScan_(req, kind) {
-  var qr = requireString_(req.qr, 'QR code', LIMITS.qr);
-  var studentId = requireId_(req.studentId, 'Student ID');
-  var deviceId = requireId_(req.deviceId, 'Device ID');
-
-  // QR signature is valid and not expired.
-  var parsed = parseQr_(qr);
-  if (!parsed || !safeEqual_(parsed.signature, sign_(parsed.eventId, parsed.period, parsed.kind))) {
-    throw new AppError('QR_INVALID', 'Invalid QR code');
-  }
-  if (parsed.kind !== kind) {
-    throw new AppError('QR_WRONG_KIND', kind === 'in'
-      ? 'This is the Time Out QR code. Scan the Time In QR code, or go back and tap Time Out.'
-      : 'This is the Time In QR code. Scan the Time Out QR code shown by your organizer.');
-  }
-  var nowPeriod = currentPeriod_();
-  if (parsed.period !== nowPeriod && parsed.period !== nowPeriod - 1) {
-    throw new AppError('QR_EXPIRED', 'QR expired - scan the screen again');
-  }
-
-  // Event exists and is active.
-  var event = findEvent_(parsed.eventId);
-  if (!event) throw new AppError('QR_INVALID', 'Invalid QR code');
-  if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
-
-  // Student exists, and this is the phone they registered with.
-  var student = findStudent_(studentId);
-  if (!student) {
-    throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
-  }
-  if (student.deviceId !== deviceId) {
-    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
-  }
-
-  var now = new Date();
-  return {
-    event: event, student: student, studentId: studentId, deviceId: deviceId, now: now,
-    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm')
-  };
-}
-
-function actionTimeIn_(req) {
-  return timeIn_(verifyScan_(req, 'in'));
-}
-
-/** Records a time-in. s: the checked event, student and time (see verifyScan_). */
+/** Records a time-in. s: the checked event, student and time (see walkInScan_). */
 function timeIn_(s) {
   var event = s.event, student = s.student, studentId = s.studentId, deviceId = s.deviceId, now = s.now;
 
@@ -337,7 +277,7 @@ function timeIn_(s) {
       var row = rows[i];
       if (String(row[4]) !== event.eventId) continue;
       if (String(row[5]) === studentId) { existing = row; break; }
-      // Staff scans of a student whose phone was reset carry no device ID: nothing to compare.
+      // Desk and walk-in time-ins carry no device ID: nothing to compare.
       if (deviceId && String(row[6]) === deviceId) deviceRow = i;
     }
     var deviceUsedByOther = deviceRow >= 0;
@@ -370,12 +310,7 @@ function timeIn_(s) {
   });
 }
 
-/** Time-out: any time after the student's time-in, on the event day, while the event is active. */
-function actionTimeOut_(req) {
-  return timeOut_(verifyScan_(req, 'out'));
-}
-
-/** Records a time-out. s: the checked event, student and time (see verifyScan_). */
+/** Records a time-out. s: the checked event, student and time (see walkInScan_). */
 function timeOut_(s) {
   var event = s.event, student = s.student, studentId = s.studentId, now = s.now;
 
@@ -420,7 +355,7 @@ function ensureHeaders_(sheet, key) {
   var cache = CacheService.getScriptCache();
   var def = SHEETS[key];
   var n = def.headers.length;
-  var flag = 'hdr_' + key + '_' + def.headers.join('|'); // skip the sheet read on every scan
+  var flag = 'hdr_' + key + '_' + def.headers.join('|'); // skip the sheet read on every time-in
   if (cache.get(flag)) return;
   if (String(sheet.getRange(1, n).getValue()) !== def.headers[n - 1]) {
     sheet.getRange(1, 1, 1, n).setValues([def.headers]).setFontWeight('bold').setBackground('#e8eaed');
@@ -470,7 +405,7 @@ function actionGetStatus_(req) {
   // Time In is offered while an event open today has no time-in from this student.
   var attended = {};
   records.forEach(function (r) { attended[r.eventId] = true; });
-  // Same rules timeIn_ applies, so the button never leads to a scan that is bound to fail.
+  // Same rules timeIn_ applies, so the phone never says Time In is open when the desk would refuse it.
   var hhmm = formatManila_(new Date(), 'HH:mm');
   var open = Object.keys(todays).filter(function (id) {
     var e = todays[id];
@@ -680,41 +615,6 @@ function actionDeleteEvent_(req) {
   return null;
 }
 
-function actionGetQrToken_(req) {
-  var eventId = requireEventId_(req.eventId);
-  var event = findEvent_(eventId);
-  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
-
-  var kind = requireKind_(req.kind);
-  // Switch not opened yet: no codes, but the event details still go to the screen.
-  var maintenance = maintenanceOn_();
-  var withCodes = !maintenance && (kind === 'in' ? event.timeInOpen : event.timeOutOpen);
-  var nowMs = Date.now();
-  var nowSeconds = Math.floor(nowMs / 1000);
-  var period = Math.floor(nowSeconds / PERIOD_SECONDS);
-  var counts = countAttendance_(eventId);
-  return {
-    qr: withCodes ? buildQr_(eventId, period, kind) : '',
-    // Sent early so every screen can switch at the same instant; scans reject it until its period starts.
-    nextQr: withCodes ? buildQr_(eventId, period + 1, kind) : '',
-    timeOutOpen: event.timeOutOpen,
-    timeInOpen: event.timeInOpen,
-    maintenance: maintenance,
-    serverTime: nowMs,
-    kind: kind,
-    period: period,
-    secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
-    periodSeconds: PERIOD_SECONDS,
-    eventName: event.name,
-    active: event.active,
-    date: event.date,
-    startTime: event.startTime,
-    endTime: event.endTime,
-    count: counts.timedIn,
-    outCount: counts.timedOut
-  };
-}
-
 function actionGetSheetUrl_() {
   return SpreadsheetApp.getActiveSpreadsheet().getUrl();
 }
@@ -751,60 +651,6 @@ function actionDeleteStudent_(req) {
     throw new AppError('STUDENT_NOT_FOUND', 'That student was already deleted.');
   });
   return actionGetStudents_();
-}
-
-// ---------- Staff scanning (backup lane for students whose camera fails) ----------
-
-/** The student's own rotating QR, shown to staff. Only for the phone they registered with. */
-function actionGetMyQr_(req) {
-  var studentId = requireId_(req.studentId, 'Student ID');
-  var deviceId = requireId_(req.deviceId, 'Device ID');
-  var student = findStudent_(studentId);
-  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
-  if (student.deviceId !== deviceId) {
-    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
-  }
-  var nowSeconds = Math.floor(Date.now() / 1000);
-  var period = Math.floor(nowSeconds / PERIOD_SECONDS);
-  return {
-    qr: buildStudentQr_(studentId, period),
-    secondsLeft: PERIOD_SECONDS - (nowSeconds % PERIOD_SECONDS),
-    periodSeconds: PERIOD_SECONDS
-  };
-}
-
-/** Staff scanned a student's QR: time them in or out of the event, with the same rules as a self-scan. */
-function actionStaffScan_(req) {
-  var eventId = requireEventId_(req.eventId);
-  var kind = requireKind_(req.kind);
-  var qr = requireString_(req.studentQr, 'QR code', LIMITS.qr);
-
-  var parsed = parseStudentQr_(qr);
-  if (!parsed || !safeEqual_(parsed.signature, signStudent_(parsed.studentId, parsed.period))) {
-    throw new AppError('QR_INVALID', "That's not a student QR code.");
-  }
-  var nowPeriod = currentPeriod_();
-  if (parsed.period !== nowPeriod && parsed.period !== nowPeriod - 1) {
-    throw new AppError('QR_EXPIRED', 'Student QR expired. Ask them to show the code again (it changes every 30 seconds).');
-  }
-
-  var event = findEvent_(eventId);
-  if (!event) throw new AppError('EVENT_NOT_FOUND', 'Event not found.');
-  if (!event.active) throw new AppError('EVENT_CLOSED', 'This event is closed');
-
-  requireNoMaintenance_();
-  var student = findStudent_(parsed.studentId);
-  if (!student) throw new AppError('STUDENT_NOT_FOUND', 'Student not found. They need to register again.');
-
-  var now = new Date();
-  var s = {
-    event: event, student: student, studentId: parsed.studentId, deviceId: student.deviceId, now: now,
-    today: formatManila_(now, 'yyyy-MM-dd'), hhmm: formatManila_(now, 'HH:mm'), method: 'Staff scan'
-  };
-  var result = kind === 'out' ? timeOut_(s) : timeIn_(s);
-  result.yearLevel = yearLevel_(student.grade);
-  result.section = student.section;
-  return result;
 }
 
 // ---------- Walk-in (students without a phone at the event; staff fill in their details) ----------
@@ -859,21 +705,6 @@ function actionWalkInTimeIn_(req) {
   return result;
 }
 
-/** Walk-ins of this event still timed in, for the Time Out list. */
-function actionGetWalkIns_(req) {
-  var eventId = requireEventId_(req.eventId);
-  var rows = eventRows_(getSheet_('attendance'), eventId).rows;
-  var list = [];
-  for (var i = 0; i < rows.length; i++) {
-    var r = rows[i];
-    if (String(r[4]) !== eventId || String(r[10]) !== 'Walk-in') continue;
-    if (r[7] !== '' && r[7] !== null) continue;
-    list.push({ studentId: String(r[5]), fullName: String(r[0]), yearLevel: String(r[8]), section: String(r[9]), timeIn: shortTime_(r[2]) });
-  }
-  list.sort(function (a, b) { return a.fullName.localeCompare(b.fullName); });
-  return list;
-}
-
 // ---------- Attendance desk (v2: staff find the student by name; no scanning) ----------
 
 /** Every registered student with their time-in/out for this event, so the desk can search as staff type. */
@@ -916,20 +747,6 @@ function actionWalkInTimeOut_(req) {
   result.yearLevel = yearLevel_(student.grade);
   result.section = student.section;
   return result;
-}
-
-// "S." keeps these payloads apart from event QR payloads (event IDs never contain a dot).
-function signStudent_(studentId, period) {
-  return sign_('S.' + studentId, period, 'in');
-}
-
-function buildStudentQr_(studentId, period) {
-  return 'STU|' + studentId + '|' + period + '|' + signStudent_(studentId, period);
-}
-
-function parseStudentQr_(qr) {
-  var m = /^STU\|([A-Za-z0-9-]{8,64})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
-  return m ? { studentId: m[1], period: Number(m[2]), signature: m[3] } : null;
 }
 
 // ============================================================================
@@ -983,18 +800,6 @@ function findStudent_(studentId) {
     }
   }
   return null;
-}
-
-/** { timedIn, timedOut } for one event. */
-function countAttendance_(eventId) {
-  var rows = eventRows_(getSheet_('attendance'), eventId).rows;
-  var timedIn = 0, timedOut = 0;
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][4]) !== eventId) continue;
-    timedIn++;
-    if (rows[i][7] !== '' && rows[i][7] !== null) timedOut++;
-  }
-  return { timedIn: timedIn, timedOut: timedOut };
 }
 
 function getSheet_(key) {
@@ -1078,53 +883,6 @@ function withLock_(fn) {
 
 function clearCaches_() {
   CacheService.getScriptCache().removeAll([CACHE_KEYS.events]);
-}
-
-// ============================================================================
-// QR signing
-// ============================================================================
-
-var qrSecretMemo_ = null;
-function getQrSecret_() {
-  if (qrSecretMemo_) return qrSecretMemo_;
-  var secret = PropertiesService.getScriptProperties().getProperty('QR_SECRET');
-  if (!secret) throw new AppError('NOT_CONFIGURED', 'QR_SECRET is missing. Run setup() in Apps Script.');
-  qrSecretMemo_ = secret;
-  return secret;
-}
-
-function currentPeriod_() {
-  return Math.floor(Date.now() / 1000 / PERIOD_SECONDS);
-}
-
-/** QR prefix for each kind. Time-in keeps the original "ATT" format. */
-var QR_PREFIX = { 'in': 'ATT', out: 'OUT' };
-
-/**
- * HMAC-SHA256, base64url, first 16 characters. Time-in signs "eventId|period" (original format);
- * time-out signs "eventId|period|OUT", so one can never be turned into the other.
- */
-function sign_(eventId, period, kind) {
-  var payload = eventId + '|' + period + (kind === 'out' ? '|OUT' : '');
-  var bytes = Utilities.computeHmacSha256Signature(payload, getQrSecret_(), Utilities.Charset.UTF_8);
-  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').substring(0, 16);
-}
-
-function buildQr_(eventId, period, kind) {
-  return QR_PREFIX[kind] + '|' + eventId + '|' + period + '|' + sign_(eventId, period, kind);
-}
-
-/** "ATT|..." (time-in) or "OUT|..." (time-out) -> object, or null if malformed. */
-function parseQr_(qr) {
-  var m = /^(ATT|OUT)\|([A-Za-z0-9_-]{1,40})\|(\d{1,12})\|([A-Za-z0-9_-]{16})$/.exec(qr);
-  if (!m) return null;
-  return { kind: m[1] === 'OUT' ? 'out' : 'in', eventId: m[2], period: Number(m[3]), signature: m[4] };
-}
-
-function requireKind_(value) {
-  if (value === undefined || value === null || value === '') return 'in';
-  if (value !== 'in' && value !== 'out') throw new AppError('VALIDATION', 'kind must be "in" or "out".');
-  return value;
 }
 
 // ============================================================================

@@ -40,7 +40,7 @@ Everything runs on free services: **GitHub Pages** (the website), **Google Apps 
 
 Until `SUPER_ADMIN_PASSWORD` is set, `ADMIN_PASSWORD` has full (super admin) access.
 
-> The password lives only here, never in the website code. Don't add `QR_SECRET` yourself; the next step creates it.
+> The password lives only here, never in the website code.
 
 ## 3. Run `setup()` once
 
@@ -50,7 +50,7 @@ Until `SUPER_ADMIN_PASSWORD` is set, `ADMIN_PASSWORD` has full (super admin) acc
    (It says "unsafe" only because you wrote the script yourself and Google hasn't reviewed it.)
 4. Go back to your Sheet. You should now see 3 tabs: **Attendance, Students, Events**.
 
-`setup()` also sets the spreadsheet's timezone to Asia/Manila and creates a random `QR_SECRET` in Script Properties (used only by v1's QR codes). It is safe to run again later.
+`setup()` also sets the spreadsheet's timezone to Asia/Manila. It is safe to run again later.
 
 ## 4. Deploy the Apps Script as a Web app
 
