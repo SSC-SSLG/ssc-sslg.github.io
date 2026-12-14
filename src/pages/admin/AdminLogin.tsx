@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Loader2, Lock } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -29,9 +30,7 @@ export default function AdminLogin() {
     <main className="flex min-h-dvh items-center justify-center bg-muted p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <Lock className="h-6 w-6" />
-          </div>
+          <Logo className="mb-3" />
           <CardTitle>Admin login</CardTitle>
           <CardDescription>Enter the admin password to manage events.</CardDescription>
         </CardHeader>

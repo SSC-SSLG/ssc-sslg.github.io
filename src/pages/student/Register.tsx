@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
+import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import StudentFields, { emptyStudentFields, missingStudentFields, type StudentFieldValues } from '@/components/StudentFields'
 import { api, errorMessage } from '@/lib/api'
@@ -50,9 +51,10 @@ export default function Register({ onRegistered }: { onRegistered: (p: StudentPr
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="mb-6">
+        <Logo className="mb-5" />
         <h1 className="text-2xl font-bold">Register</h1>
         <p className="mt-1 text-base text-muted-foreground">
-          Do this once. After this, the app opens straight to your Time In and Time Out screen.
+          Do this once. After this, the app opens straight to your attendance.
         </p>
       </header>
 
