@@ -209,8 +209,8 @@ function actionRegister_(req) {
   var keyOf = studentKey_;
   var key = keyOf(fullName, grade, section);
 
-  // One phone = one student, for good. A student who changes phones is reset by the organizer:
-  // clear their "Device ID" cell in the Students sheet (keeps their history), then they register on the new phone.
+  // Phones only show a student's status (staff record attendance at the desk), so registering again,
+  // e.g. from another browser after tapping Back, just gives the student their account back.
   return withLock_(function () {
     var sheet = getSheet_('students');
     ensureHeaders_(sheet, 'students');
@@ -227,15 +227,11 @@ function actionRegister_(req) {
       if (String(rows[d][6]) === deviceId) return toResult(rows[d]);
     }
 
-    // 2. This student is already registered: only allowed if the organizer has cleared their phone.
+    // 2. This student is already registered (same name, year level and section): same account, this phone.
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
       if (keyOf(String(row[4]), String(row[8]), String(row[9])) === key) {
-        if (String(row[6]).trim()) {
-          throw new AppError('ALREADY_REGISTERED',
-            'You are already registered on another phone. If you changed phones, ask your organizer to reset your registration.');
-        }
-        sheet.getRange(r + 2, 7).setNumberFormat('@').setValue(deviceId); // bind the new phone
+        sheet.getRange(r + 2, 7).setNumberFormat('@').setValue(deviceId); // latest phone
         return toResult(row);
       }
     }
@@ -366,16 +362,12 @@ function ensureHeaders_(sheet, key) {
 
 /**
  * The student's time-ins/outs for today's events, so the phone knows whether to offer Time Out.
- * Read-only; requires the student's own phone.
+ * Read-only. Any browser the student registered in may ask (the Student ID is a random UUID).
  */
 function actionGetStatus_(req) {
   var studentId = requireId_(req.studentId, 'Student ID');
-  var deviceId = requireId_(req.deviceId, 'Device ID');
   var student = findStudent_(studentId);
   if (!student) throw new AppError('STUDENT_NOT_FOUND', 'We could not find your registration. Please register again.');
-  if (student.deviceId !== deviceId) {
-    throw new AppError('WRONG_DEVICE', 'This phone is not registered to you. Use the phone you registered with, or ask your organizer.');
-  }
 
   var today = formatManila_(new Date(), 'yyyy-MM-dd');
   var todays = {};
